@@ -76,7 +76,6 @@ async function audit(label, { touch = false, requireNoOverflowX = true } = {}) {
       ".ui-pause-arch-text",
       ".ui-pause-node-body",
       ".ui-title-tagline",
-      ".ui-select-...",
     ];
     for (const sel of textSelectors) {
       for (const el of document.querySelectorAll(sel)) {

@@ -33,10 +33,26 @@ import {
 } from './nav';
 import { ARCHIVES, CHARACTER_COPY, CHAPTER_COPY, PERSONAL_NODES, RADIO } from '../content';
 import type { AudioEngine, MusicMood, SfxName } from '../audio';
+import { speechVoiceKey, VOICE_CLIPS, VOICE_PRELOAD } from '../audio/voice-manifest';
 import type { GameUI, HudState } from '../ui/contract';
 import type { MapDef } from './world-types';
 
 export type SessionMode = 'cutscene' | 'playing' | 'dead' | 'done';
+
+/** Keep in sync with the UI dialogue typewriter (CHAR_MS in src/ui/dialogue.ts). */
+const DIALOGUE_CHAR_MS = 26;
+
+/** Resolve a radio/node line to its generated speech clip, if present. */
+function voiceKeyForLine(line: RadioLine): string | null {
+  const key = speechVoiceKey(line.speaker, line.text);
+  return VOICE_CLIPS[key] ? key : null;
+}
+
+interface RadioQueueEntry {
+  line: RadioLine;
+  time: number;
+  voiceKey: string | null;
+}
 
 export interface SessionCallbacks {
   onSave(run: RunSave): void;
@@ -329,7 +345,7 @@ export class GameSession {
   private phaseElapsed = 0;
   private time = 0;
   private deathTimer = 0;
-  private radioQueue: { line: RadioLine; time: number }[] = [];
+  private radioQueue: RadioQueueEntry[] = [];
   private radioLine: RadioLine | null = null;
   private busy = false;
   private transitioning = false;
@@ -380,6 +396,10 @@ export class GameSession {
 
   async start(): Promise<void> {
     try {
+      if (this.audio.getVoiceEnabled()) {
+        const preload = VOICE_PRELOAD.chapters[String(this.chapterId) as '1' | '2' | '3'] ?? [];
+        if (preload.length) void this.audio.preloadVoice(preload);
+      }
       this.renderer.buildMap(this.map);
       this.setupPlayer();
       this.setupPersistentInteractables();
@@ -558,6 +578,7 @@ export class GameSession {
     cancelAnimationFrame(this.raf);
     gameInput.setEnabled(false);
     gameInput.reset();
+    this.audio.stopVoice();
     this.clearTransient();
     this.removeAllPersistentMarkers();
     this.removeWaypointMarker();
@@ -674,14 +695,33 @@ export class GameSession {
     }
   }
 
+  /** Build a HUD-radio queue entry; voice clips extend the subtitle duration. */
+  private makeRadioEntry(line: RadioLine, perLineSec?: number): RadioQueueEntry {
+    const voiceKey = voiceKeyForLine(line);
+    const fallback = perLineSec ?? Math.max(2.6, 2.0 + line.text.length * 0.075);
+    let time = fallback;
+    if (voiceKey && this.audio.getVoiceEnabled()) {
+      const clip = VOICE_CLIPS[voiceKey];
+      if (clip) time = Math.max(fallback, clip.durationMs / 1000 + 0.4);
+    }
+    return { line, time, voiceKey };
+  }
+
+  /** Start the voice clip of a HUD-radio line (or stop if it has none). */
+  private playRadioEntryVoice(entry: RadioQueueEntry | undefined): void {
+    if (entry?.voiceKey && this.audio.getVoiceEnabled()) this.audio.playVoice(entry.voiceKey);
+    else this.audio.stopVoice();
+  }
+
   setRadio(keyOrLines: string | RadioLine[], perLineSec?: number): void {
     const lines = typeof keyOrLines === 'string' ? RADIO[keyOrLines] ?? [] : keyOrLines;
-    this.radioQueue = lines.map((line) => ({
-      line,
-      time: perLineSec ?? Math.max(2.6, 2.0 + line.text.length * 0.075),
-    }));
+    this.audio.stopVoice();
+    this.radioQueue = lines.map((line) => this.makeRadioEntry(line, perLineSec));
     this.radioLine = this.radioQueue[0]?.line ?? null;
-    if (this.radioLine) this.audio.playSfx('radio', { volume: 0.55 });
+    if (this.radioLine) {
+      this.audio.playSfx('radio', { volume: 0.55 });
+      this.playRadioEntryVoice(this.radioQueue[0]);
+    }
     this.updateHudNow();
   }
 
@@ -690,14 +730,12 @@ export class GameSession {
     if (!lines.length) return;
     const wasEmpty = this.radioQueue.length === 0;
     for (const line of lines) {
-      this.radioQueue.push({
-        line,
-        time: perLineSec ?? Math.max(2.6, 2.0 + line.text.length * 0.075),
-      });
+      this.radioQueue.push(this.makeRadioEntry(line, perLineSec));
     }
     if (wasEmpty) {
       this.radioLine = this.radioQueue[0].line;
       this.audio.playSfx('radio', { volume: 0.55 });
+      this.playRadioEntryVoice(this.radioQueue[0]);
       this.updateHudNow();
     }
   }
@@ -705,6 +743,7 @@ export class GameSession {
   clearRadio(): void {
     this.radioQueue = [];
     this.radioLine = null;
+    this.audio.stopVoice();
     this.updateHudNow();
   }
 
@@ -722,10 +761,42 @@ export class GameSession {
     }
     this.cancelRadio();
     this.audio.playSfx('radio', { volume: 0.6 });
+
+    // Voice-over: preload the lines' clips, then let the dialogue overlay drive
+    // per-line playback + auto-advance. When voice is disabled or a clip is
+    // missing, the dialogue keeps its original manual text pacing.
+    const voiceOn = this.audio.getVoiceEnabled();
+    const voiceKeys = lines.map((line) => voiceKeyForLine(line));
+    if (voiceOn) {
+      const preload = voiceKeys.filter((k): k is string => Boolean(k));
+      if (preload.length) await this.audio.preloadVoice(preload);
+    }
+    const lineAutoAdvanceMs = lines.map((line, i) => {
+      if (!voiceOn) return 0;
+      const key = voiceKeys[i];
+      const clip = key ? VOICE_CLIPS[key] : undefined;
+      if (!clip) return 0;
+      // UI reveals the text at DIALOGUE_CHAR_MS per character; wait until the
+      // voice has finished + 0.6s after that reveal completes.
+      return Math.max(300, Math.round(clip.durationMs + 600 - line.text.length * DIALOGUE_CHAR_MS));
+    });
+    const hasAuto = lineAutoAdvanceMs.some((ms) => ms > 0);
     try {
-      await this.ui.showDialogue({ lines, variant: opts.variant ?? 'cutscene', allowSkip: opts.allowSkip ?? true });
+      await this.ui.showDialogue({
+        lines,
+        variant: opts.variant ?? 'cutscene',
+        allowSkip: opts.allowSkip ?? true,
+        ...(hasAuto ? { lineAutoAdvanceMs } : {}),
+        onLineShow: (_index, line) => {
+          const key = voiceKeyForLine(line);
+          if (key && this.audio.getVoiceEnabled()) this.audio.playVoice(key);
+          else this.audio.stopVoice();
+        },
+      });
     } catch (err) {
       console.warn('[GameSession] dialogue failed', err);
+    } finally {
+      this.audio.stopVoice();
     }
     if (this.disposed) return;
     if (wasPlaying && this.mode === 'cutscene' && !this.busy && !this.finishing && !this.pendingFinish) {
@@ -1020,6 +1091,9 @@ export class GameSession {
     this.mode = 'dead';
     this.deathTimer = 1.55;
     this.run.deaths += 1;
+    // Q5-A: death silences the current radio/voice immediately and clears the
+    // queue so no follow-up line starts during the death fade.
+    this.cancelRadio();
     this.syncInput();
     this.audio.playSfx('fail');
     this.renderer.flashScreen(0x000000, 0.82, 0.85);
@@ -1045,6 +1119,30 @@ export class GameSession {
     if (this.disposed) return;
     if (paused && this.mode !== 'playing') return;
     this.paused = paused;
+    if (paused) {
+      // Q5-A: pause immediately silences the current radio/narration voice.
+      this.audio.stopVoice();
+    } else {
+      // Resume: restart the current HUD-radio line's voice and give it enough
+      // remaining time to finish cleanly (rather than leaving a silent tail).
+      // If voice was toggled on while paused, also extend the queued lines so
+      // their voices are not cut by the fallback text durations.
+      if (this.audio.getVoiceEnabled()) {
+        for (const entry of this.radioQueue) {
+          if (!entry.voiceKey) continue;
+          const clip = VOICE_CLIPS[entry.voiceKey];
+          if (clip) entry.time = Math.max(entry.time, clip.durationMs / 1000 + 0.4);
+        }
+      }
+      const current = this.radioQueue[0];
+      if (current?.voiceKey && this.audio.getVoiceEnabled()) {
+        const clip = VOICE_CLIPS[current.voiceKey];
+        if (clip) {
+          current.time = Math.max(current.time, clip.durationMs / 1000 + 0.4);
+          this.audio.playVoice(current.voiceKey);
+        }
+      }
+    }
     this.syncInput();
   }
 
@@ -1350,7 +1448,12 @@ export class GameSession {
     if (current.time <= 0) {
       this.radioQueue.shift();
       this.radioLine = this.radioQueue[0]?.line ?? null;
-      if (this.radioLine) this.audio.playSfx('radio', { volume: 0.5 });
+      if (this.radioLine) {
+        this.audio.playSfx('radio', { volume: 0.5 });
+        this.playRadioEntryVoice(this.radioQueue[0]);
+      } else {
+        this.audio.stopVoice();
+      }
       this.updateHudNow();
     }
   }
@@ -1358,6 +1461,7 @@ export class GameSession {
   private cancelRadio(): void {
     this.radioQueue = [];
     this.radioLine = null;
+    this.audio.stopVoice();
   }
 
   /* ------------------------------------------------------------------ */

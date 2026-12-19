@@ -18,6 +18,12 @@ const c = qa.createChecker("playthrough-touch");
 const evidence = { at: new Date().toISOString(), screenshots: [], phases: [] };
 const content = await game.loadContentExpectations();
 const expectedDawn = content.endings.find((e) => e.character === "sattler" && e.tier === "dawn");
+const uniqueReal = (actions, kind) =>
+  new Set(
+    actions
+      .filter((a) => a.type === "interact" && a.kind === kind && a.method !== "debug" && a.ok !== false)
+      .map((a) => a.id),
+  );
 const spawnShot = async (name, dir = "artifacts/qa/playthrough") => {
   const p = await qa.shot(page, name, { dir });
   evidence.screenshots.push(p);
@@ -188,8 +194,11 @@ try {
     actionSummary: {
       total: botResult.actions.length,
       nodeReal: botResult.actions.filter((a) => a.type === "interact" && a.kind === "node" && a.method !== "debug" && a.ok !== false).length,
-      archiveReal: botResult.actions.filter((a) => a.type === "interact" && a.kind === "archive" && a.method !== "debug" && a.ok !== false).length,
-      mainReal: botResult.actions.filter((a) => a.type === "interact" && a.kind === "main" && a.method !== "debug" && a.ok !== false).length,
+      archiveReal: uniqueReal(botResult.actions, "archive").size,
+      mainReal: uniqueReal(botResult.actions, "main").size,
+      nodeChapters: botResult.actions.filter((a) => a.type === "interact" && a.kind === "node" && a.method !== "debug" && a.ok !== false).map((a) => a.id),
+      archiveIds: [...uniqueReal(botResult.actions, "archive")],
+      mainIds: [...uniqueReal(botResult.actions, "main")],
       debugFallbacks: botResult.actions.filter((a) => a.fallback || a.type === "advancePhaseFallback").length,
     },
     actions: botResult.actions,
@@ -198,11 +207,12 @@ try {
   c.check("touch.bot.threeChapters", [1, 2, 3].every((ch) => botResult.chapters.includes(ch)), `chapters=${JSON.stringify(botResult.chapters)}`);
   c.check("touch.bot.noDebugFallback", botResult.fallbacks === 0, `fallbacks=${botResult.fallbacks}`);
   const nodeReal = botResult.actions.filter((a) => a.type === "interact" && a.kind === "node" && a.method !== "debug" && a.ok !== false).length;
-  const archiveReal = botResult.actions.filter((a) => a.type === "interact" && a.kind === "archive" && a.method !== "debug" && a.ok !== false).length;
-  c.check("touch.bot.realNodes", nodeReal >= 3, `real node interactions=${nodeReal}`);
-  c.check("touch.bot.realArchives", archiveReal === 9, `real archive interactions=${archiveReal}`);
+  const archiveReal = uniqueReal(botResult.actions, "archive").size;
+  c.check("touch.bot.realNodes", nodeReal === 3, `real node interactions=${nodeReal} (${botResult.actions.filter((a) => a.type === "interact" && a.kind === "node" && a.method !== "debug" && a.ok !== false).map((a) => a.id).join(",")})`);
+  c.check("touch.bot.realArchives", archiveReal === 9, `real archive targets=${archiveReal} (${[...uniqueReal(botResult.actions, "archive")].join(",")})`);
+  c.check("touch.bot.realMain", uniqueReal(botResult.actions, "main").size >= 10, `real main targets=${uniqueReal(botResult.actions, "main").size} (${[...uniqueReal(botResult.actions, "main")].join(",")})`);
   const touchChecks = botResult.actions.filter((a) => a.type === "interact" && a.input === "tap-interact").length;
-  c.check("touch.bot.interactTaps", touchChecks >= 12, `touch 交互 taps=${touchChecks}`);
+  c.check("touch.bot.interactTaps", touchChecks >= 21, `touch 交互 taps=${touchChecks} (expect >= 21)`);
 } catch (e) {
   c.fail("touch.bot.flow", `error: ${e.message}`);
   try {

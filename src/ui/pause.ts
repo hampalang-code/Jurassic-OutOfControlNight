@@ -31,6 +31,9 @@ export class PauseModal {
   private volumeInput: HTMLInputElement;
   private volumeValEl: HTMLElement;
   private muteBtn: HTMLButtonElement;
+  private voiceToggleBtn: HTMLButtonElement;
+  private archiveVoiceBtn: HTMLButtonElement;
+  private archiveVoiceNoteEl: HTMLElement;
   private resumeBtn: HTMLButtonElement;
   private restartBtn: HTMLButtonElement;
   private quitBtn: HTMLButtonElement;
@@ -58,6 +61,14 @@ export class PauseModal {
   private readerOpen = false;
   private readerArchiveId: string | null = null;
   private locked = false;
+  /* Voice-over state */
+  private voiceEnabled = true;
+  private voicePlaying = false;
+  private voiceKey: string | null = null;
+  private archiveReadingId: string | null = null;
+  private archivePending = false;
+  private archiveLocalStop = false;
+  private archivePendingTimer = 0;
 
   constructor(stage: HTMLElement, env: UiEnv, onRequestHide: () => void) {
     this.env = env;
@@ -98,6 +109,11 @@ export class PauseModal {
                   <span class="ui-pause-mute-ico" aria-hidden="true"></span><span data-pause-mute-label>静音</span>
                 </button>
                 <input type="range" class="ui-pause-range" data-testid="pause-volume" min="0" max="100" step="1" value="70" aria-label="音量" />
+              </div>
+              <div class="ui-pause-audio-voice">
+                <button type="button" class="ui-pause-voice-toggle" data-testid="pause-voice-toggle" aria-pressed="true" aria-label="切换配音">
+                  <span class="ui-pause-voice-ico" aria-hidden="true"></span><span data-pause-voice-label>配音 开</span><em>VOICE</em>
+                </button>
               </div>
             </div>
             <div class="ui-pause-hint"><kbd>Esc</kbd><span>继续游戏</span><i aria-hidden="true"></i><span>进度已自动保存</span></div>
@@ -150,8 +166,11 @@ export class PauseModal {
           </div>
           <div class="ui-pause-reader-body" data-reader-body></div>
           <div class="ui-pause-reader-foot">
-            <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" data-reader-close>${icon('arrowLeft', 14)}<span>返回档案列表</span></button>
-            <span class="ui-pause-reader-note">NUBLAR ISLAND · PARK ARCHIVE · 仅限内部传阅</span>
+            <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm ui-pause-reader-back" data-reader-close>${icon('arrowLeft', 14)}<span>返回档案列表</span></button>
+            <div class="ui-pause-reader-actions">
+              <span class="ui-pause-reader-note" data-archive-voice-note>NUBLAR ISLAND · PARK ARCHIVE</span>
+              <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm ui-archive-voice" data-testid="archive-read-voice" aria-pressed="false" aria-label="朗读档案"></button>
+            </div>
           </div>
         </div>
       </div>
@@ -185,6 +204,9 @@ export class PauseModal {
     this.volumeInput = qs<HTMLInputElement>(this.root, '[data-testid="pause-volume"]');
     this.volumeValEl = qs(this.root, '[data-pause-volume-val]');
     this.muteBtn = qs<HTMLButtonElement>(this.root, '[data-testid="pause-mute"]');
+    this.voiceToggleBtn = qs<HTMLButtonElement>(this.root, '[data-testid="pause-voice-toggle"]');
+    this.archiveVoiceBtn = qs<HTMLButtonElement>(this.root, '[data-testid="archive-read-voice"]');
+    this.archiveVoiceNoteEl = qs(this.root, '[data-archive-voice-note]');
     this.resumeBtn = qs<HTMLButtonElement>(this.root, '[data-testid="pause-resume"]');
     this.restartBtn = qs<HTMLButtonElement>(this.root, '[data-testid="pause-restart"]');
     this.quitBtn = qs<HTMLButtonElement>(this.root, '[data-testid="pause-quit"]');
@@ -219,6 +241,8 @@ export class PauseModal {
     });
     this.muteBtn.addEventListener('click', () => this.toggleMute());
     this.volumeInput.addEventListener('input', () => this.onVolumeInput());
+    this.voiceToggleBtn.addEventListener('click', () => this.toggleVoice());
+    this.archiveVoiceBtn.addEventListener('click', () => this.onArchiveVoiceClick());
 
     /* archive grid */
     this.archGridEl.addEventListener('click', (event) => {
@@ -270,7 +294,15 @@ export class PauseModal {
     this.locked = !!data.locked;
     this.env.setMuted(!!data.muted);
     this.env.setVolume(typeof data.volume === 'number' ? data.volume : this.env.getVolume());
-    this.closeReader(false);
+    // main stops voice before opening pause; reset local playback state.
+    this.voiceEnabled = data.voiceEnabled !== false;
+    this.voicePlaying = false;
+    this.voiceKey = null;
+    this.archiveReadingId = null;
+    this.archivePending = false;
+    this.archiveLocalStop = false;
+    this.clearArchivePendingTimer();
+    this.closeReader(false, false);
     this.closeConfirm(false);
     this.render();
     this.root.hidden = false;
@@ -290,9 +322,21 @@ export class PauseModal {
 
   hide(): void {
     this.active = false;
-    this.closeReader(false);
+    // Closing the pause page must silence archive narration and reset the button.
+    if (this.readerOpen || this.archivePending || this.archiveReadingId !== null || this.isCurrentArchiveKey(this.voiceKey)) {
+      this.stopArchiveVoice(true);
+    } else {
+      this.clearArchivePending();
+      this.archiveReadingId = null;
+      this.archiveLocalStop = false;
+      this.clearArchivePendingTimer();
+    }
+    this.closeReader(false, false);
     this.closeConfirm(false);
     this.root.hidden = true;
+    this.voicePlaying = false;
+    this.voiceKey = null;
+    this.renderReaderVoice();
   }
 
   /* ----------------------------- rendering ----------------------------- */
@@ -372,6 +416,8 @@ export class PauseModal {
     }
 
     this.renderAudio(muted);
+    this.renderVoiceToggle();
+    this.renderReaderVoice();
   }
 
   private renderAudio(muted: boolean): void {
@@ -405,6 +451,147 @@ export class PauseModal {
     this.env.setVolume(value);
     this.env.hooks.onVolumeChange(value);
     this.renderAudio(this.env.getMuted());
+  }
+
+  /* ----------------------------- voice-over ----------------------------- */
+
+  private renderVoiceToggle(): void {
+    const on = this.voiceEnabled;
+    const b = this.voiceToggleBtn;
+    b.classList.toggle('is-off', !on);
+    b.setAttribute('aria-pressed', String(on));
+    b.setAttribute('aria-label', on ? '配音已开启，点击关闭' : '配音已关闭，点击开启');
+    b.dataset.enabled = on ? 'true' : 'false';
+    b.innerHTML = `<span class="ui-pause-voice-ico" aria-hidden="true">${icon(on ? 'mic' : 'micOff', 16)}</span><span data-pause-voice-label>${on ? '配音 开' : '配音 关'}</span><em>VOICE</em>`;
+  }
+
+  private renderReaderVoice(): void {
+    const btn = this.archiveVoiceBtn;
+    if (!btn) return;
+    const enabled = this.voiceEnabled;
+    const active = this.isArchiveVoiceActive();
+    const state = !enabled ? 'off' : active ? 'playing' : 'idle';
+    btn.disabled = !enabled;
+    btn.classList.toggle('is-playing', active);
+    btn.classList.toggle('is-off', !enabled);
+    btn.setAttribute('aria-pressed', String(active));
+    btn.setAttribute('aria-label', !enabled ? '配音已关闭' : active ? '停止朗读档案' : '朗读档案');
+    btn.dataset.state = state;
+    btn.innerHTML = !enabled
+      ? `${icon('micOff', 14)}<span>配音已关闭</span>`
+      : active
+        ? `${icon('stop', 13)}<span>停止朗读</span>`
+        : `${icon('mic', 14)}<span>朗读档案</span>`;
+    if (this.archiveVoiceNoteEl) {
+      this.archiveVoiceNoteEl.textContent = !enabled
+        ? '配音已关闭 · 可在暂停页开启'
+        : active
+          ? '正在朗读档案…'
+          : 'NUBLAR ISLAND · PARK ARCHIVE';
+    }
+    this.readerEl.dataset.voice = state;
+  }
+
+  private toggleVoice(): void {
+    const next = !this.voiceEnabled;
+    this.voiceEnabled = next;
+    if (!next) {
+      const wasActive = this.archivePending || this.archiveReadingId !== null || this.isCurrentArchiveKey(this.voiceKey);
+      if (wasActive) this.stopArchiveVoice(true);
+      this.voicePlaying = false;
+      this.voiceKey = null;
+    }
+    this.env.hooks.onVoiceToggle?.(next);
+    this.renderVoiceToggle();
+    this.renderReaderVoice();
+    this.env.sound('click');
+  }
+
+  private archiveKeyId(key: string | null | undefined): string | null {
+    if (!key) return null;
+    if (key.startsWith('archive:')) return key.slice('archive:'.length) || null;
+    if (key.startsWith('ending:') || key.startsWith('speech:') || key.startsWith('radio:')) return null;
+    return key;
+  }
+
+  private isCurrentArchiveKey(key: string | null | undefined): boolean {
+    if (!this.readerOpen || !this.readerArchiveId) return false;
+    return this.archiveKeyId(key) === this.readerArchiveId;
+  }
+
+  /** True while the current archive's narration is playing or has been requested. */
+  private isArchiveVoiceActive(): boolean {
+    if (!this.voiceEnabled || !this.readerOpen || !this.readerArchiveId) return false;
+    if (this.archivePending) return true;
+    if (!this.voicePlaying || this.archiveLocalStop) return false;
+    if (this.voiceKey == null) return this.archiveReadingId === this.readerArchiveId;
+    return this.isCurrentArchiveKey(this.voiceKey);
+  }
+
+  private onArchiveVoiceClick(): void {
+    if (!this.readerOpen || !this.readerArchiveId || !this.voiceEnabled) return;
+    if (this.isArchiveVoiceActive()) {
+      this.env.sound('click');
+      this.stopArchiveVoice(true);
+      return;
+    }
+    const id = this.readerArchiveId;
+    this.env.sound('click');
+    this.archiveReadingId = id;
+    this.archiveLocalStop = false;
+    this.archivePending = true;
+    this.clearArchivePendingTimer();
+    this.archivePendingTimer = window.setTimeout(() => {
+      this.archivePendingTimer = 0;
+      this.archivePending = false;
+      this.renderReaderVoice();
+    }, 1600);
+    this.env.hooks.onVoicePlay?.('archive', id);
+    this.renderReaderVoice();
+  }
+
+  private clearArchivePendingTimer(): void {
+    if (this.archivePendingTimer) {
+      window.clearTimeout(this.archivePendingTimer);
+      this.archivePendingTimer = 0;
+    }
+  }
+
+  private clearArchivePending(): void {
+    this.clearArchivePendingTimer();
+    this.archivePending = false;
+  }
+
+  /** Stop archive narration (if any) and reset the reader button. */
+  private stopArchiveVoice(notify: boolean): void {
+    const active =
+      this.archivePending ||
+      this.archiveReadingId !== null ||
+      (this.voicePlaying && this.isCurrentArchiveKey(this.voiceKey));
+    this.clearArchivePending();
+    this.archiveLocalStop = true;
+    this.archiveReadingId = null;
+    if (notify && active) this.env.hooks.onVoiceStop?.();
+    this.renderReaderVoice();
+  }
+
+  /** Called by the app when the audio engine reports actual voice playback state. */
+  setVoicePlaying(playing: boolean, key?: string | null): void {
+    this.voicePlaying = !!playing;
+    this.voiceKey = key ?? null;
+    this.archiveLocalStop = false;
+    this.clearArchivePending();
+    if (playing) {
+      if (this.voiceKey != null) {
+        const id = this.archiveKeyId(this.voiceKey);
+        this.archiveReadingId = id !== null ? id : null;
+      }
+      // key == null: keep the pending/requested archive id so an anonymous
+      // playback start can still light up the current archive's button.
+    } else {
+      this.archiveReadingId = null;
+    }
+    this.renderReaderVoice();
   }
 
   /* ----------------------------- actions ----------------------------- */
@@ -474,6 +661,14 @@ export class PauseModal {
   /* ----------------------------- archive reader ----------------------------- */
 
   private openReader(def: ArchiveDef, trigger: HTMLElement | null): void {
+    // Switching archives must silence the previous narration first.
+    if (this.readerOpen && this.readerArchiveId && this.readerArchiveId !== def.id) {
+      this.stopArchiveVoice(true);
+    }
+    this.clearArchivePending();
+    this.clearArchivePendingTimer();
+    this.archiveReadingId = null;
+    this.archiveLocalStop = false;
     this.readerOpen = true;
     this.readerArchiveId = def.id;
     this.readerEl.dataset.archive = def.id;
@@ -496,6 +691,7 @@ export class PauseModal {
     this.readerBodyEl.scrollTop = 0;
     this.readerEl.hidden = false;
     this.readerEl.dataset.triggerId = trigger?.dataset.archive ?? '';
+    this.renderReaderVoice();
     window.requestAnimationFrame(() => {
       try {
         this.readerCloseBtn.focus({ preventScroll: true });
@@ -505,12 +701,25 @@ export class PauseModal {
     });
   }
 
-  private closeReader(focusBack = true): void {
+  private closeReader(focusBack = true, stopVoice = true): void {
     if (!this.readerOpen && this.readerEl.hidden) return;
+    if (stopVoice) {
+      const hadVoice =
+        this.archivePending ||
+        this.archiveReadingId !== null ||
+        (this.voicePlaying && this.isCurrentArchiveKey(this.voiceKey));
+      if (hadVoice) this.stopArchiveVoice(true);
+      else {
+        this.clearArchivePending();
+        this.archiveReadingId = null;
+        this.archiveLocalStop = false;
+      }
+    }
     const id = this.readerArchiveId;
     this.readerOpen = false;
     this.readerArchiveId = null;
     this.readerEl.hidden = true;
+    this.renderReaderVoice();
     if (!focusBack) return;
     this.env.sound('back');
     if (id) {
@@ -570,6 +779,10 @@ export class PauseModal {
   }
 
   destroy(): void {
+    this.clearArchivePendingTimer();
+    if (this.archivePending || this.archiveReadingId !== null || this.isCurrentArchiveKey(this.voiceKey)) {
+      this.env.hooks.onVoiceStop?.();
+    }
     this.root.remove();
   }
 }

@@ -30,6 +30,9 @@ export class DialogueOverlay {
   private variant: 'radio' | 'cutscene' = 'radio';
   private allowSkip = false;
   private autoAdvanceMs = 0;
+  /** Per-line auto-advance delays (ms) when the engine follows voice clips; null = use autoAdvanceMs. */
+  private lineDelays: number[] | null = null;
+  private onLineShow: ((index: number, line: RadioLine) => void) | null = null;
   private typing = false;
   private fullText = '';
   private startTs = 0;
@@ -134,7 +137,10 @@ export class DialogueOverlay {
     this.index = 0;
     this.variant = data.variant === 'cutscene' ? 'cutscene' : 'radio';
     this.allowSkip = !!data.allowSkip;
-    this.autoAdvanceMs = Number.isFinite(data.autoAdvanceMs) && (data.autoAdvanceMs ?? 0) > 0 ? Number(data.autoAdvanceMs) : 0;
+    const fallbackAuto = Number(data.autoAdvanceMs);
+    this.autoAdvanceMs = Number.isFinite(fallbackAuto) && fallbackAuto > 0 ? fallbackAuto : 0;
+    this.lineDelays = Array.isArray(data.lineAutoAdvanceMs) ? data.lineAutoAdvanceMs : null;
+    this.onLineShow = typeof data.onLineShow === 'function' ? data.onLineShow : null;
 
     this.root.classList.toggle('is-cutscene', this.variant === 'cutscene');
     this.root.classList.toggle('is-radio', this.variant === 'radio');
@@ -177,11 +183,22 @@ export class DialogueOverlay {
     setText(this.progressEl, `${String(this.index + 1).padStart(2, '0')} / ${String(this.lines.length).padStart(2, '0')}`);
     const last = this.index >= this.lines.length - 1;
     setText(this.nextLabel, last ? '结束' : '继续');
-    this.hintEl.innerHTML = this.autoAdvanceMs > 0
+    const auto = this.lineDelayFor(this.index) > 0;
+    this.root.dataset.auto = auto ? '1' : '0';
+    this.hintEl.innerHTML = auto
       ? '自动播放中 · 点击任意处可立即继续'
       : '点击任意处 / <kbd>Space</kbd> / <kbd>Enter</kbd> 继续';
     this.root.classList.toggle('is-last', last);
     this.root.classList.remove('is-complete');
+
+    // Voice hook: fire for every line that becomes active (never on skip/forceResolve).
+    if (this.active && this.onLineShow) {
+      try {
+        this.onLineShow(this.index, line);
+      } catch (err) {
+        console.warn('[ui] dialogue onLineShow failed', err);
+      }
+    }
 
     if (prefersReducedMotion() || this.fullText.length === 0) {
       this.completeLine();
@@ -190,6 +207,15 @@ export class DialogueOverlay {
     this.typing = true;
     this.startTs = performance.now();
     this.raf = window.requestAnimationFrame(this.tick);
+  }
+
+  /** Delay (ms) after the current line is fully revealed; 0 = manual advance. */
+  private lineDelayFor(index: number): number {
+    if (this.lineDelays) {
+      const raw = Number(this.lineDelays[index]);
+      return Number.isFinite(raw) && raw > 0 ? raw : 0;
+    }
+    return this.autoAdvanceMs;
   }
 
   private tick = (ts: number): void => {
@@ -215,11 +241,12 @@ export class DialogueOverlay {
     this.typing = false;
     this.textEl.textContent = this.fullText;
     this.root.classList.add('is-complete');
-    if (this.autoAdvanceMs > 0 && this.active) {
+    const delay = this.lineDelayFor(this.index);
+    if (delay > 0 && this.active) {
       this.autoTimer = window.setTimeout(() => {
         this.autoTimer = 0;
         if (this.active) this.advance();
-      }, this.autoAdvanceMs);
+      }, delay);
     }
   }
 
@@ -251,6 +278,7 @@ export class DialogueOverlay {
     this.clearTimers();
     this.active = false;
     this.typing = false;
+    this.onLineShow = null;
     const resolve = this.pendingResolve;
     this.pendingResolve = null;
     if (resolve) resolve();
@@ -271,6 +299,7 @@ export class DialogueOverlay {
     this.gen += 1;
     this.active = false;
     this.typing = false;
+    this.onLineShow = null;
     this.root.hidden = true;
     this.root.classList.remove('is-leaving');
     const resolve = this.pendingResolve;

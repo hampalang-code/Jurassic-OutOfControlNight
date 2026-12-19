@@ -100,6 +100,15 @@ export async function approachAndInteract(page, target, { mode = "key", radius =
       const s2 = await getDebugState(page);
       const prompt = await isVisible(page, SEL.interactPrompt);
       if (prompt) {
+        // E triggers the NEAREST enabled interactable, which may differ from the intended target
+        // when two props sit within each other's radius (e.g. ch1/ch2 breakers, ch3 breaker next to
+        // archive). Resolve the actual nearest so the action log is truthful and no target is
+        // retried by mistake.
+        const enabledNow = (s2?.interactables || []).filter((i) => i.enabled);
+        const nearestNow = enabledNow
+          .map((i) => ({ i, d: Math.hypot(i.x - (s2?.x ?? 0), i.y - (s2?.y ?? 0)) }))
+          .sort((a, b) => a.d - b.d)[0];
+        const actual = nearestNow && nearestNow.d <= (radius + 48) ? nearestNow.i : target;
         const before = await page.evaluate(() => ({
           archives: JSON.stringify(window.__JP_DEBUG__?.getState?.().run?.archives ?? []),
           nodes: JSON.stringify(window.__JP_DEBUG__?.getState?.().run?.personalNodes ?? []),
@@ -117,9 +126,12 @@ export async function approachAndInteract(page, target, { mode = "key", radius =
         const stillThere = after?.interactables?.some((i) => i.id === target.id) ?? false;
         return {
           ok: true,
-          method: prompt && (!stillThere || changed || target.kind === "main" || target.kind === "lore") ? "walk+real" : "walk+real",
+          id: actual.id,
+          kind: actual.kind,
+          requested: target.id,
+          method: "walk+real",
           changed,
-          dist: Math.round(Math.hypot((after?.x ?? 0) - target.x, (after?.y ?? 0) - target.y)),
+          dist: Math.round(Math.hypot((after?.x ?? 0) - actual.x, (after?.y ?? 0) - actual.y)),
           prompt: true,
           input: mode === "touch" ? "tap-interact" : "E",
         };
@@ -130,10 +142,16 @@ export async function approachAndInteract(page, target, { mode = "key", radius =
   await tp(page, target.x, target.y);
   await sleep(260);
   if (await isVisible(page, SEL.interactPrompt)) {
+    const sNow = await getDebugState(page);
+    const enabledNow = (sNow?.interactables || []).filter((i) => i.enabled);
+    const nearestNow = enabledNow
+      .map((i) => ({ i, d: Math.hypot(i.x - (sNow?.x ?? 0), i.y - (sNow?.y ?? 0)) }))
+      .sort((a, b) => a.d - b.d)[0];
+    const actual = nearestNow ? nearestNow.i : target;
     const ok = await doInteract(page, mode);
     await sleep(600);
     const after = await getDebugState(page);
-    return { ok: true, method: "teleport+real", fallback: true, dist: Math.round(Math.hypot((after?.x ?? 0) - target.x, (after?.y ?? 0) - target.y)), prompt: true, input: mode === "touch" ? "tap-interact" : "E" };
+    return { ok: true, id: actual.id, kind: actual.kind, requested: target.id, method: "teleport+real", fallback: true, dist: Math.round(Math.hypot((after?.x ?? 0) - actual.x, (after?.y ?? 0) - actual.y)), prompt: true, input: mode === "touch" ? "tap-interact" : "E" };
   }
   // Fallback 2: debug useInteractable (no distance requirement)
   try {
@@ -344,13 +362,17 @@ export async function playWithBot(page, { mode = "key", maxMs = 420000, onNewPha
       if (targets.length) {
         const t = targets[0];
         const res = await approachAndInteract(page, t, { mode });
-        log({ type: "interact", id: t.id, kind: t.kind, ...res });
+        log({ type: "interact", id: res.id ?? t.id, kind: res.kind ?? t.kind, requested: t.id, ...res });
         lastProgress = Date.now();
         acted = true;
-      } else if (mains.length && nearestMain <= 720) {
+      } else if (mains.length) {
+        // Main objectives are required progress (breakers, terminals, exits, lure console, boat) and may
+        // legitimately sit >720px from the last collectible (e.g. Sattler ch3 node → ch3 breaker). Always
+        // walk to the nearest main instead of falling through to the waypoint, which can sit behind a
+        // main-gated trigger (ch3 lure console) and stall the bot into an advancePhase fallback.
         const t = mains[0];
         const res = await approachAndInteract(page, t, { mode });
-        log({ type: "interact", id: t.id, kind: t.kind, ...res });
+        log({ type: "interact", id: res.id ?? t.id, kind: res.kind ?? t.kind, requested: t.id, ...res });
         await sleep(420);
         lastProgress = Date.now();
         acted = true;
@@ -384,7 +406,7 @@ export async function playWithBot(page, { mode = "key", maxMs = 420000, onNewPha
       } else if (targets.length || mains.length) {
         const t = targets[0] || mains[0];
         const res = await approachAndInteract(page, t, { mode });
-        log({ type: "interact", id: t.id, kind: t.kind, far: true, ...res });
+        log({ type: "interact", id: res.id ?? t.id, kind: res.kind ?? t.kind, requested: t.id, far: true, ...res });
         lastProgress = Date.now();
         acted = true;
       }

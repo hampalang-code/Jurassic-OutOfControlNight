@@ -59,9 +59,18 @@ export class EndingScreen {
   private replayBtn: HTMLButtonElement;
   private selectBtn: HTMLButtonElement;
   private titleBtn: HTMLButtonElement;
+  private voiceBtn: HTMLButtonElement;
+  private voiceNoteEl: HTMLElement;
 
   private active = false;
   private data: EndingData | null = null;
+  /* Voice-over state */
+  private voiceEnabled = true;
+  private voicePlaying = false;
+  private voiceKey: string | null = null;
+  private endingPending = false;
+  private endingLocalStop = false;
+  private endingPendingTimer = 0;
 
   constructor(stage: HTMLElement, env: UiEnv) {
     this.env = env;
@@ -102,6 +111,12 @@ export class EndingScreen {
               <h1 class="ui-ending-heading" data-testid="ending-heading" data-ending-heading></h1>
               <p class="ui-ending-subtitle" data-ending-subtitle></p>
               <blockquote class="ui-ending-quote" data-ending-quote></blockquote>
+              <div class="ui-ending-voice-row">
+                <button type="button" class="ui-btn ui-btn-secondary ui-ending-voice" data-testid="ending-voice" aria-pressed="false" aria-label="朗读结局">
+                  <span class="ui-btn-ico" aria-hidden="true"></span><span data-ending-voice-label>朗读结局</span>
+                </button>
+                <span class="ui-ending-voice-note" data-ending-voice-note>自动朗读结局全文</span>
+              </div>
             </header>
 
             <div class="ui-ending-body" data-ending-body></div>
@@ -204,20 +219,26 @@ export class EndingScreen {
     this.replayBtn = qs<HTMLButtonElement>(this.root, '[data-testid="ending-replay"]');
     this.selectBtn = qs<HTMLButtonElement>(this.root, '[data-testid="ending-select"]');
     this.titleBtn = qs<HTMLButtonElement>(this.root, '[data-testid="ending-title"]');
+    this.voiceBtn = qs<HTMLButtonElement>(this.root, '[data-testid="ending-voice"]');
+    this.voiceNoteEl = qs(this.root, '[data-ending-voice-note]');
 
     this.replayBtn.addEventListener('click', () => {
       if (!this.data) return;
+      this.stopEndingVoice(true);
       this.env.sound('confirm');
       this.env.hooks.onReplay(this.data.character);
     });
     this.selectBtn.addEventListener('click', () => {
+      this.stopEndingVoice(true);
       this.env.sound('click');
       this.env.hooks.onOpenSelect('new');
     });
     this.titleBtn.addEventListener('click', () => {
+      this.stopEndingVoice(true);
       this.env.sound('back');
       this.env.hooks.onBackToTitle();
     });
+    this.voiceBtn.addEventListener('click', () => this.onEndingVoiceClick());
     this.scrollEl.addEventListener('scroll', this.onScroll, { passive: true });
     window.addEventListener('resize', this.onResize, { passive: true });
 
@@ -247,6 +268,10 @@ export class EndingScreen {
   show(data: EndingData): void {
     this.active = true;
     this.data = data;
+    this.voiceEnabled = data.voiceEnabled !== false;
+    this.endingPending = false;
+    this.endingLocalStop = false;
+    this.clearEndingPendingTimer();
     this.render(data);
     this.root.hidden = false;
     this.root.classList.remove('is-leaving');
@@ -263,8 +288,105 @@ export class EndingScreen {
   }
 
   hide(): void {
+    if (this.active && (this.isEndingVoiceActive() || this.endingPending)) {
+      this.stopEndingVoice(true);
+    } else {
+      this.clearEndingPending();
+      this.clearEndingPendingTimer();
+      this.endingLocalStop = false;
+    }
     this.active = false;
+    this.voicePlaying = false;
+    this.voiceKey = null;
     this.root.hidden = true;
+  }
+
+  /* ----------------------------- voice-over ----------------------------- */
+
+  private clearEndingPendingTimer(): void {
+    if (this.endingPendingTimer) {
+      window.clearTimeout(this.endingPendingTimer);
+      this.endingPendingTimer = 0;
+    }
+  }
+
+  private clearEndingPending(): void {
+    this.clearEndingPendingTimer();
+    this.endingPending = false;
+  }
+
+  private isEndingVoiceActive(): boolean {
+    if (!this.voiceEnabled) return false;
+    if (this.endingPending) return true;
+    if (!this.voicePlaying || this.endingLocalStop) return false;
+    if (this.voiceKey == null) return true;
+    return this.voiceKey.startsWith('ending:') || this.voiceKey === 'ending';
+  }
+
+  private onEndingVoiceClick(): void {
+    if (!this.active || !this.voiceEnabled) return;
+    if (this.isEndingVoiceActive()) {
+      this.env.sound('click');
+      this.stopEndingVoice(true);
+      return;
+    }
+    this.env.sound('click');
+    this.endingLocalStop = false;
+    this.endingPending = true;
+    this.clearEndingPendingTimer();
+    this.endingPendingTimer = window.setTimeout(() => {
+      this.endingPendingTimer = 0;
+      this.endingPending = false;
+      this.renderEndingVoice();
+    }, 1600);
+    this.env.hooks.onVoicePlay?.('ending');
+    this.renderEndingVoice();
+  }
+
+  /** Stop ending narration; `alwaysNotify` makes footer actions call the hook unconditionally. */
+  private stopEndingVoice(alwaysNotify = false): void {
+    const active = this.isEndingVoiceActive();
+    this.clearEndingPending();
+    this.endingLocalStop = true;
+    if (alwaysNotify || active) this.env.hooks.onVoiceStop?.();
+    this.renderEndingVoice();
+  }
+
+  private renderEndingVoice(): void {
+    const btn = this.voiceBtn;
+    if (!btn) return;
+    const enabled = this.voiceEnabled;
+    const active = this.isEndingVoiceActive();
+    const state = !enabled ? 'off' : active ? 'playing' : 'idle';
+    btn.disabled = !enabled;
+    btn.classList.toggle('is-playing', active);
+    btn.classList.toggle('is-off', !enabled);
+    btn.setAttribute('aria-pressed', String(active));
+    btn.setAttribute('aria-label', !enabled ? '配音已关闭' : active ? '停止朗读结局' : '朗读结局');
+    btn.dataset.state = state;
+    btn.innerHTML = !enabled
+      ? `<span class="ui-btn-ico" aria-hidden="true">${icon('micOff', 15)}</span><span data-ending-voice-label>配音已关闭</span>`
+      : active
+        ? `<span class="ui-btn-ico" aria-hidden="true">${icon('stop', 13)}</span><span data-ending-voice-label>停止朗读</span>`
+        : `<span class="ui-btn-ico" aria-hidden="true">${icon('mic', 15)}</span><span data-ending-voice-label>朗读结局</span>`;
+    if (this.voiceNoteEl) {
+      this.voiceNoteEl.textContent = !enabled
+        ? '配音已关闭 · 可在暂停页或标题页开启'
+        : active
+          ? '正在朗读结局全文 · 可随时停止'
+          : '自动朗读结局全文';
+      this.voiceNoteEl.dataset.state = state;
+    }
+    this.root.dataset.voice = state;
+  }
+
+  /** Called by the app when the audio engine reports actual voice playback state. */
+  setVoicePlaying(playing: boolean, key?: string | null): void {
+    this.voicePlaying = !!playing;
+    this.voiceKey = key ?? null;
+    this.endingLocalStop = false;
+    this.clearEndingPending();
+    this.renderEndingVoice();
   }
 
   private render(data: EndingData): void {
@@ -359,9 +481,12 @@ export class EndingScreen {
     }).join('');
 
     this.artEl.alt = `${copy?.name ?? ''} · ${tcopy.cn} · ${ending.title}`;
+    this.renderEndingVoice();
   }
 
   destroy(): void {
+    this.clearEndingPendingTimer();
+    if (this.isEndingVoiceActive() || this.endingPending) this.env.hooks.onVoiceStop?.();
     this.scrollEl.removeEventListener('scroll', this.onScroll);
     window.removeEventListener('resize', this.onResize);
     this.root.remove();

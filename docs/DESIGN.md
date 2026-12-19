@@ -8,8 +8,8 @@
 - 平台：单人浏览器游戏。桌面键盘与手机/平板横屏触控双端同权；纯静态构建，无后端、不联网；不做 PWA。
 - 目标单局时长：15–25 分钟；3 章；4 名可选角色（开局四选一，整局锁定）；6 种恐龙；9 份园区档案；8 张结局卡（4 人 × 2 档）。
 - 基调：电影感惊悚冒险，PG-13，无血腥；所有恐龙不会死亡，只会被击退、麻醉或引开。
-- 语言：简体中文界面与剧情，角色名中英对照；无配音，对白以文本 + 无线电字幕呈现。
-- 标题字标、插画、场景、音乐、音效全部原创；不复刻官方 Logo、演员肖像、电影海报或 John Williams 旋律；无外部素材与网络请求。
+- 语言：简体中文界面与剧情，角色名中英对照；**含完整普通话配音（AI 合成，见 §7.1）**，对白仍以文本 + 无线电字幕呈现，字幕永远保留。
+- 标题字标、插画、场景、音乐、音效与文本全部原创；配音为原创台词的 AI 合成语音（Microsoft Edge 神经网络语音，构建期生成、随游戏本地打包），不含电影原声、不模仿演员；不复刻官方 Logo、演员肖像、电影海报或 John Williams 旋律；无运行时外部素材与网络请求。
 
 ## 2. 操作
 
@@ -69,9 +69,9 @@
 ## 6. 系统与体验
 
 - **HUD**：左上角色与生命条、技能冷却/闪避状态、当前目标与专属支线提示、屏幕方向指引、可交互提示、隐蔽/危险状态、无线电字幕、暂停按钮；无小地图、无背包。
-- **暂停**：继续、重开本章、返回标题、操作说明、音量/静音、已收集档案列表。
+- **暂停**：继续、重开本章、返回标题、操作说明、音量/静音、**配音开关**、已收集档案列表；档案阅读器可「朗读档案 / 停止」。
 - **教学**：第一章用情境提示逐步教学；无独立教程关。
-- **过场**：关键场面用游戏内镜头演出；章节转场/结局用原创插画卡 + 字幕；可点击或空格跳过。
+- **过场**：关键场面用游戏内镜头演出；章节转场/结局用原创插画卡 + 字幕；序章与章节卡自动朗读（点击/Space/继续即切入下一屏并截断语音）；过场对白逐句语音 + 自动推进（点击/Space 可跳到下一句并截断当前语音，「跳过」结束整段）。
 - **失败**：HP 归零 → 淡出 → 最近检查点重试（无限）；已收集档案与已完成专属节点不回退。
 - **存档**：localStorage 按角色 4 槽位存 `RunSave`；章节/检查点自动保存；标题页可继续；meta 记录每角色已解锁结局与设置；`?reset=1` 可清空（QA 用）。
 - **收集**：9 份「园区档案」，暂停页查看；补完公园与奈德里破坏经过；不影响结局与数值。
@@ -81,18 +81,46 @@
 
 - **美术**：限定色板的剪纸 / 丝网印刷电影海报风；琥珀暖光 vs 风暴冷青；纸张颗粒与粗轮廓；全部由 SVG / Canvas 程序化绘制。共享 tokens 在 `src/art/tokens.ts`。
 - **场景美术**：`src/art/world.ts`（运行时角色、恐龙、道具、地面、FX）；`src/art/screens.ts`（标题背景、字标、4 张肖像、序章 + 3 章插画、8 张结局卡、徽记/磁带图标/favicon）。
-- **音频**：`src/audio/index.ts`，全部 WebAudio 实时合成；原创主题旋律（非电影旋律）、雨/丛林/室内/追逐/终局/结局氛围、全部 SFX；首次点按解锁。
+- **音频**：`src/audio/index.ts`，音乐/雨声/全部 SFX 为 WebAudio 实时合成；原创主题旋律（非电影旋律）、雨/丛林/室内/追逐/终局/结局氛围；首次点按解锁。**配音**为构建期生成并本地打包的 MP3（`public/voice/**`），运行时由同一 WebAudio 引擎播放，详见 §7.1。
 - **Three.js 渲染**：正交相机 2.5D 俯视；分层视差、深度排序、暖光/警报光、体积雾、雨、阴影、镜头震动、转场淡入淡出。
+
+
+### 7.1 普通话配音（2026-12-19 追加定稿）
+
+- **范围（完整叙事配音，105 条）**：RADIO 34 组 / 72 句（含过场对白与 HUD 无线电）、12 条专属节点完成反馈、序章（标题 + 4 段）、3 张章节卡（章节号 + 标题 + 短句）、8 篇结局（标题 + 引语 + 3 段正文）、9 份档案（标题 + 来源 + 正文，档案为点播朗读）。
+- **来源与合规**：台词原创；语音由 **Microsoft Edge TTS（zh-CN / zh-TW 神经声线）在构建期生成**，MP3 随游戏打包；运行时不访问任何第三方、不联网；不包含电影原声、不模仿电影演员声线；README/制作信息注明「AI 合成配音」并保留同人非商业声明。生成脚本 `scripts/voice/**` 可复跑（重新生成需联网安装 `edge-tts`；游玩无需网络）。
+- **声线（试听第一轮全部 A 通过）**：
+  | 声部 | 声线 | 语速 / 音高 | 用途 |
+  | --- | --- | --- | --- |
+  | 哈蒙德 | zh-CN-YunyangNeural | -8% / -6Hz | 无线电、过场 |
+  | 格兰特 | zh-CN-YunxiNeural | -4% / -3Hz | 无线电、过场、节点、Grant 结局 |
+  | 萨特勒 | zh-CN-XiaoyiNeural | -5% / -1Hz | 无线电、过场、节点、Sattler 结局 |
+  | 穆尔多 | zh-TW-YunJheNeural | -10% / -8Hz | 无线电、过场、节点、Muldoon 结局 |
+  | 马尔科姆 | zh-CN-YunjianNeural | +2% / +0Hz | 无线电、过场、节点、Malcolm 结局 |
+  | 电台 | zh-TW-HsiaoChenNeural | +3% / +0Hz | 气象/码头电台广播 |
+  | 系统广播 | zh-CN-YunxiaNeural | -2% / -4Hz | 安保/园区系统广播 |
+  | 旁白 | zh-CN-XiaoxiaoNeural | -7% / -2Hz | 序章、章节卡、档案 |
+- **处理与混音**：无线电/过场/节点语音走轻无线电滤镜（highpass 180Hz → peaking 1700Hz +4.5dB → lowpass 3300Hz → tanh 软削波）；旁白/结局/档案为干净叙事声；播放语音时音乐自动压低约 5–6dB；语音经主音量/静音；暂停/死亡/退出/切章/Skip 立即停声并恢复音乐音量；默认可在标题页与暂停页关闭「配音」（`meta.voice` 持久化），关闭后不加载/不播放、回退原纯文本节奏。
+- **节奏与交互**：
+  - HUD 无线电：字幕停留 = max(原公式, 语音时长 + 0.4s)，队列顺序播放；暂停时停声，恢复时续播当前句。
+  - 过场对白：逐句语音；每句显示完成后按 `语音时长 + 0.6s − 打字机时长` 自动切下一句；点击/Space/Enter 先补全当前句，再点击立即切到下一句并截断当前语音；「跳过」结束整段；语音关闭/缺失/加载失败时回退原手动节奏。
+  - 序章/章节卡：出现即自动朗读；不自动翻页；点击/Space/继续立即切入下一屏并截断。
+  - 结局页：进入即自动朗读（所选角色本人声线；标题 + 引语 + 3 段正文）；标题区有「朗读 / 停止」按钮；底栏动作立即停声；不自动跳转、不阻塞滚动。
+  - 档案：阅读器内「朗读档案 / 停止」按钮（旁白；标题 + 来源 + 正文）；默认不自动播；切换/关闭/离开暂停即停。
+- **资产与清单**：`public/voice/{radio,nodes,narrative}/**`（105 条 MP3，8,926,992 B ≈ 8.93 MB / 8.51 MiB；总时长 1,487,832 ms ≈ 24 分 48 秒；最长 Muldoon 黎明结局 62.3 s）；`src/audio/voice-manifest.ts` 由 `scripts/voice/build-manifest.mjs` 生成（key、文件、时长、分组、预载、声线表），并输出 `public/voice/manifest.json`。RADIO/节点按 `speechVoiceKey(speaker, text) = 'speech:' + fnv1aHash(`${speaker.length}:${speaker}${text}`)` 匹配（长度前缀避免拼接歧义）；序章/章节卡/档案/结局用显式 key（`prologue`、`chapter:N`、`archive:<id>`、`ending:<char>:<tier>`）。生成/校验：`./scripts/voice/run-all.sh`（`--force` 全量重录）；`validate.mjs` 34 项审计（含 105 条解码非静音/时长一致）。
+- **朗读归一化**：字幕/剧情原文不变；仅 TTS 文本将 `N·奈德里`→`奈德里`、`J.H.`→`J H`、`R.`→`R`；其余数字与标点保留。
+- **播放接入**：`src/audio/voice.ts` 的 `VoiceController` 与音乐/SFX 共用 AudioContext 与 master；预载/缓存/取消 pending（generation token）；音乐压低 0.48×（0.68→0.3264）；`AudioEngine` 新增 `preloadVoice/playVoice/stopVoice/setVoiceEnabled/...` 与 `setVoiceListener`；`getState().audio` 与 `audioDebug()` 暴露配音状态，供 QA 验证。
+- **未覆盖**：战斗短呼号、选角台词、标题播报、英文声轨不配音；无真人演员录音（AI 合成）；真实 iOS/Android 与听感评审仍属未验证项。
 
 ## 8. 工程与协作
 
 - 技术栈：Vite 7 + TypeScript 5.9 + Three.js 0.187；Vitest 单元测试。npm 镜像 `https://registry.npmmirror.com`（已写 `.npmrc`）。
-- 命令：`pnpm dev`（127.0.0.1:5173）、`pnpm build`、`pnpm preview`（127.0.0.1:4173）、`pnpm test`、`pnpm typecheck`。
+- 命令：`pnpm dev`（127.0.0.1:5173）、`pnpm build`、`pnpm preview`（127.0.0.1:4173）、`pnpm test`、`pnpm typecheck`；配音生成/校验脚本见 `scripts/voice/README.md`（构建期工具，不参与运行时）。
 - 文件所有权：
   - 主程（lead）：`src/main.ts`、`src/game/**`、`index.html`、`src/ui/contract.ts`、配置与 README。
   - 世界美术：`src/art/world.ts`、`src/art/world/**`。
   - 屏幕美术：`src/art/screens.ts`、`src/art/screens/**`。
-  - 音频：`src/audio/**`。
+  - 音频：`src/audio/**`（含 voice 播放）；配音资产/清单：`scripts/voice/**`、`public/voice/**`、`src/audio/voice-manifest.ts`。
   - 文本：`src/content/**`。
   - UI：`src/ui/index.ts`、`src/ui/ui.css` 及 `src/ui/` 下自有模块（不改 `contract.ts`，如需扩展先告知 lead）。
   - QA：`tests/e2e/**`、`docs/qa/**`。

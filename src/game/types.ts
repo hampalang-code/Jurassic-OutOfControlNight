@@ -123,6 +123,8 @@ export interface MetaSave {
   lastCharacter?: CharacterId;
   muted?: boolean;
   volume?: number;
+  /** Voice-over switch (default true). */
+  voice?: boolean;
 }
 
 /** Result returned by the pure ending evaluator. */

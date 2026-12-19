@@ -107,3 +107,12 @@ const rect = await qa.getRect(page, '[data-testid="btn-attack"]');    // 触控�
 - 仅 Chromium（ego-lite）+ CDP 触控模拟；未覆盖真实 iOS/Android 与 Safari。
 - 音频无法听感验收，仅验证 AudioContext 状态、无异常与静音/音量状态。
 - headless 渲染环境的 GPU 表现可能与真机不同；黑屏/花屏需结合代码与截图判断。
+
+## 配音版（voice-over）QA
+
+- 运行：`ego-browser nodejs < tests/e2e/voice.mjs`（默认 5174 无 HMR 服务；manifest 落盘 + 集成完成后运行）。
+- 观测：`tests/e2e/lib/voice.mjs` 注入独立音频探针（包装 `fetch` / `decodeAudioData` / `AudioBufferSourceNode` 的起止与时长），并与 `window.__JP_DEBUG__.getState().audio`、`window.__JP_DEBUG__.audioDebug()`、DOM 状态互证。
+- 清单单测：`tests/unit/voice.test.ts`（105 key 覆盖、RADIO 72+节点 12 speechVoiceKey、preload 分区、文件存在/大小/MP3 魔数/时长、public↔manifest↔dist、meta.voice 字段、FNV 向量、时长-字数粗检）。
+- 证据：`artifacts/qa/logs/voice.json`、`artifacts/qa/voice/**`；交付截图 `docs/screenshots/11-voice-pause.png`、`12-voice-ending.png`、`13-voice-archive.png`、`14-voice-mobile.png`。
+- 回归说明：配音开启后过场对白按语音时长自动推进、章节卡不自动推进、HUD 无线电字幕时长 = max(旧公式, clip+0.4s)；`playthrough/systems/endings/critical/preview-smoke` 已适配并在配音版重跑（见 `docs/qa/VOICE_REPORT.md`）。
+- 新增辅助：`tests/e2e/touch-targets.mjs`（移动端热区回归）、`tests/e2e/critical.mjs`（死亡/存档/6 恐龙/乱斗快速回归）。

@@ -492,16 +492,23 @@ export async function drainEvents(page) {
   return summary;
 }
 
-/** URL allowlist: only local dev/preview origins + data/blob/about/file. */
+/**
+ * URL allowlist for "no external network requests":
+ *  - only http(s)/ws(s) URLs can be external app requests; browser-internal schemes
+ *    (chrome://, chrome-extension://, devtools://, edge://, data:, blob:, about:, file:)
+ *    are ignored (a fresh Page may start on chrome://new-tab-page before goto).
+ *  - http(s)/ws(s) requests are local only when the hostname is loopback.
+ */
 export function isLocalUrl(url) {
   if (!url) return true;
-  if (/^(data|blob|about|javascript|file):/i.test(url)) return true;
+  let u;
   try {
-    const u = new URL(url);
-    return ["127.0.0.1", "localhost", "[::1]", "::1"].includes(u.hostname);
+    u = new URL(url);
   } catch {
     return false;
   }
+  if (!["http:", "https:", "ws:", "wss:"].includes(u.protocol)) return true;
+  return ["127.0.0.1", "localhost", "[::1]", "::1"].includes(u.hostname);
 }
 
 /** Analyze drained events: external requests, errors, failures. */

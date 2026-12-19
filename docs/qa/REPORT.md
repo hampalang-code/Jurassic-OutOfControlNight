@@ -223,3 +223,28 @@ ego-browser nodejs < tests/e2e/preview-smoke.mjs   # 需 4173 预览服务
 5. **最终构建复验**：`./scripts/pnpm typecheck` 0 error、`./scripts/pnpm test` 209/209、`./scripts/pnpm build` 通过；lead 在 4173 终构建上复跑「标题→选角→Ch1→真实 E 完成 node-grant」：节点/字幕即时显示、console error 0、外部请求 0。QA 的 `preview-smoke` 19/19 运行于上一版构建（仅早于本条补丁 1–2），其覆盖的标题/选角/刷新继续/手机触控/无外网路径未受补丁影响；`playthrough-*`、`endings`、`systems-ui`、`critical`、`touch-targets` 均在补丁前的功能等价代码上通过。
 
 —— lead，2026-12-19 22:23
+
+---
+
+## 附：配音版（v1.1）独立验收增补（verifier，2026-12-19 23:33）
+
+> 本增补针对 2026-12-19 晚间新增的**配音版（v1.1）**；上文 Phase-1 验收结论（PASS、P0=0、P1=0）与截图 01–10 的原始验收快照保持有效。配音版完整报告见 **[`docs/qa/VOICE_REPORT.md`](VOICE_REPORT.md)**（含逐项实测、真实输入口径、缺陷/artifact、未验证项、证据索引与全部截图说明）。
+
+**结论：配音版 PASS；P0=0，P1=0。建议按冻结版本交付。**（终构建 4173：`index-CRxFkiCG.js` / `index-CmMSvdhv.css`，`dist/voice` 105 条；src 自 ≥23:15 冻结。）
+
+| 套件（配音版复跑） | 结果 | 关键数据 |
+|---|---:|---|
+| 单测（含 `tests/unit/voice.test.ts` 30 项） | 239 / 239 | `typecheck` 0 error；manifest/TS/`dist/voice` 一致；FNV 防碰撞与 84 speech key 唯一 |
+| `tests/e2e/voice.mjs`（新增） | **132 / 132** | 标题/暂停开关持久化；序章/章节卡自动朗读+点击即切（26ms/4ms）；过场 5 句自动推进 **8861ms**（期望 8856）、Space 截断 2ms、Skip 截断 41ms；无线电逐句 7848/6683ms = clip+0.4s；暂停停声 340ms、恢复重播 169ms；死亡停声 369ms 且无后续语音；档案/结局朗读、停止、关闭、底栏停声；关闭配音全链路静默/禁用/手动节奏；手机 844×390 热区 89×44/219×44/88×44/90×46、溢出 0；136 次 `/voice/` 请求全 200、0 外网/0 console error/0 decode 失败 |
+| `playthrough-desktop` | **22 / 22** | 真实键盘 Grant 三章；0 死亡、0 debug 回退；3/3 节点、9/9 档案、12/12 主交互；96.2s |
+| `playthrough-touch` | **45 / 45** | 真实触控 Sattler 三章；0 死亡、0 回退；3/3 节点、9/9 档案、12/12 主交互；86.5s |
+| `systems-ui` / `endings` / `critical` / `smoke` / `touch-targets` | 72 / 171 / 29 / 44 / 13 全通过 | 配音版无回归 |
+| `preview-smoke`（4173 终构建） | **19 / 19** | 键盘开局/刷新继续/手机/无外网/无错误 |
+| voice 资产校验（voice-assets） | 34 / 34 | 105 条、24 分 48 秒、8.51 MiB、无外链；`./scripts/verify.sh` ALL_OK |
+
+- **真实缺陷（交付前修复）**：`speechVoiceKey` 旧拼接 `speaker+'\n'+text` 存在歧义碰撞（`('a\nb','c')` vs `('a','b\nc')`），由 QA 单测捕获；改为长度前缀后 84 个 speech key 重算、manifest 重建、音频未重录，复验全绿（P1，无线上影响）。
+- **未重跑**：`visual.mjs`（Phase-1 遗留脚本，尝试运行时因自身占位选择器 `.ui-select-...` 报 `SyntaxError`，未重跑；视觉由 11–14 截图 + 热区/溢出/命中断言 + `touch-targets` + lead 重拍 01/08/10 覆盖）、`ui-components.mjs`（旧 harness 未含配音 mock）、`systems-game.mjs`（历史未运行）、`probe.mjs`/`node-radio`（探索脚本）。配音专项运行于 5174 冻结源码，4173 终构建经 `preview-smoke` + `dist/voice` 一致性覆盖。
+- **已知限制**：听感/发音/响度未评审；真机（iOS/Android/Safari）未测；长素材（8 结局全文、9 档案、序章全文、其余无线电/节点/章节卡 2–3）未等自然播完；Malcolm/Muldoon 完整真实通关沿用 Phase-1 基线；低帧率（<20fps）下既有 `dt` 钳制会使 HUD 无线电字幕晚于语音结束而滞留（P3，既有引擎行为，非配音引入；≥20fps 时准确）；档案阅读器为模态（打开时暂停页总开关不可点、无阅读器内切换）；暂停期间关闭配音再恢复的队列时长细则未单独断言。详见 `VOICE_REPORT.md` §7–§8。
+- **截图更新**：`docs/screenshots/11-voice-pause.png`、`12-voice-ending.png`、`13-voice-archive.png`、`14-voice-mobile.png`、`ending-voice-mobile-844x390.png` 由 QA 配音版最终 run 产出；`01-title-desktop.png`、`08-pause.png`、`10-ending-grant-dawn.png` 由 lead 用 4173 终构建重拍为配音版；`02–07`、`09` 及 Phase-1 结局补充图未改动。
+
+—— verifier，2026-12-19 23:33

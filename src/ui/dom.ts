@@ -142,6 +142,9 @@ export type IconName =
   | 'rotate'
   | 'clock'
   | 'restart'
+  | 'mic'
+  | 'micOff'
+  | 'stop'
   | 'exit'
   | 'users'
   | 'tape'
@@ -182,6 +185,10 @@ const ICON_PATHS: Record<IconName, string> = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7.2V12l3.2 2"/>',
   restart:
     '<path d="M4.4 12a7.6 7.6 0 111.9 5"/><path d="M4.4 6.6V12h5.4"/>',
+  mic: '<rect x="9" y="2.8" width="6" height="11" rx="3"/><path d="M5.4 11.2a6.6 6.6 0 0013.2 0"/><path d="M12 17.8V21"/><path d="M8.6 21h6.8"/>',
+  micOff:
+    '<rect x="9" y="2.8" width="6" height="11" rx="3"/><path d="M5.4 11.2a6.6 6.6 0 0013.2 0"/><path d="M12 17.8V21"/><path d="M8.6 21h6.8"/><path d="M4 3.6l16 16.8"/>',
+  stop: '<rect x="6.4" y="6.4" width="11.2" height="11.2" rx="1.6" fill="currentColor" stroke="none"/>',
   exit:
     '<path d="M10 4H5.4A1.4 1.4 0 004 5.4v13.2A1.4 1.4 0 005.4 20H10"/><path d="M9 12h11"/><path d="M16 8l4 4-4 4"/>',
   users:

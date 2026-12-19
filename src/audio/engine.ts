@@ -1,7 +1,8 @@
 /**
  * Engine orchestration: AudioContext lifecycle, master chain (gain ->
  * DynamicsCompressor -> analyser -> destination), buses, music crossfades,
- * rain bed, SFX gating, visibility pausing and silent degradation.
+ * rain bed, SFX gating, voice-over playback (see ./voice.ts), visibility
+ * pausing and silent degradation.
  *
  * Design goals:
  *  - Every public method is safe to call at any time (before unlock, while
@@ -23,6 +24,7 @@ import { NoiseBank, VoiceManager, rampParam } from './dsp';
 import { MoodPlayer } from './music';
 import { RainPlayer } from './rain';
 import { SFX_BUILDERS, normalizeSfxOptions } from './sfx';
+import { VoiceController, type VoiceHost } from './voice';
 import type {
   AudioDebugSnapshot,
   MeterSnapshot,
@@ -31,12 +33,19 @@ import type {
   SfxName,
   SfxOptions,
   SoundscapeEngine,
+  VoiceDebugSnapshot,
+  VoiceListener,
+  VoiceOptions,
 } from './types';
 
 /* Bus trims (pre-master, pre-compressor). Tuned with the preview audit. */
 const MUSIC_BUS_TRIM = 0.68;
 const SFX_BUS_TRIM = 0.72;
 const RAIN_BUS_TRIM = 0.6;
+/** Voice bus trim: narration must sit clearly above music (master has a compressor). */
+const VOICE_BUS_TRIM = 0.95;
+/** Music-bus multiplier while a voice clip is playing (~-6.4dB, i.e. ~0.48x). */
+const MUSIC_DUCK_FACTOR = 0.48;
 
 const DEFAULT_VOLUME = 0.8;
 const MASTER_GLIDE_SECONDS = 0.12;
@@ -50,6 +59,7 @@ interface Runtime {
   musicBus: GainNode;
   rainBus: GainNode;
   sfxBus: GainNode;
+  voiceBus: GainNode;
   noise: NoiseBank;
   sfxVm: VoiceManager;
   rain: RainPlayer;
@@ -86,6 +96,16 @@ function userActivationActive(): boolean {
   try {
     const ua = (navigator as Navigator & { userActivation?: { isActive?: boolean } }).userActivation;
     return !!ua && ua.isActive === true;
+  } catch {
+    return false;
+  }
+}
+
+function hasAudioConstructor(): boolean {
+  try {
+    if (typeof window === 'undefined') return false;
+    const w = window as typeof window & { webkitAudioContext?: unknown };
+    return typeof w.AudioContext === 'function' || typeof w.webkitAudioContext === 'function';
   } catch {
     return false;
   }
@@ -162,6 +182,28 @@ export function createSoundscapeEngine(): SoundscapeEngine {
   let suspendTimer: ReturnType<typeof setTimeout> | null = null;
   let autoUnlockHandlers: Array<{ type: string; fn: EventListener }> = [];
   let visibilityInstalled = false;
+  let musicDucked = false;
+  let duckWatchdog: ReturnType<typeof setTimeout> | null = null;
+
+  /* Voice-over controller (clips from ./voice-manifest, playback in ./voice.ts). */
+  const voiceHost: VoiceHost = {
+    browserSupported: () => supported && hasAudioConstructor(),
+    getContext: () => (runtime ? runtime.ctx : null),
+    getVoiceBus: () => (runtime ? runtime.voiceBus : null),
+    requestUnlock: () => {
+      void unlock();
+    },
+    isHidden: () => hidden,
+    userActivationActive,
+    userActivationKnown,
+    isUnlocking: () => unlocking,
+    isMasterAudible: () => !muted && volume > 0,
+    setMusicDucked: (ducked: boolean) => applyMusicDuck(ducked),
+    noteError: (message: string) => {
+      lastError = message.slice(0, 220);
+    },
+  };
+  const voice = new VoiceController(voiceHost);
 
   function noteError(err: unknown): void {
     try {
@@ -225,13 +267,23 @@ export function createSoundscapeEngine(): SoundscapeEngine {
       const sfxBus = ctx.createGain();
       sfxBus.gain.value = SFX_BUS_TRIM;
       sfxBus.connect(master);
+      const voiceBus = ctx.createGain();
+      voiceBus.gain.value = VOICE_BUS_TRIM;
+      voiceBus.connect(master);
 
       const noise = new NoiseBank(ctx);
       const sfxVm = new VoiceManager(ctx);
       const rain = new RainPlayer(ctx, noise, rainBus);
 
-      const rt: Runtime = { ctx, master, compressor, analyser, musicBus, rainBus, sfxBus, noise, sfxVm, rain };
+      const rt: Runtime = { ctx, master, compressor, analyser, musicBus, rainBus, sfxBus, voiceBus, noise, sfxVm, rain };
       runtime = rt;
+
+      // Decode any clips that were preloaded as raw bytes before a gesture.
+      try {
+        voice.onRuntimeReady();
+      } catch (err) {
+        noteError(err);
+      }
 
       // Fade the master in from silence so the first unlock does not pop.
       try {
@@ -266,6 +318,48 @@ export function createSoundscapeEngine(): SoundscapeEngine {
     } catch (err) {
       noteError(err);
     }
+  }
+
+  /**
+   * Duck the music bus while narration plays (~0.48x, about -6.4 dB) and
+   * restore it afterwards. Only the bus gain moves; per-mood fades are untouched.
+   */
+  function applyMusicDuck(ducked: boolean): void {
+    musicDucked = ducked;
+    if (duckWatchdog !== null) {
+      clearTimeout(duckWatchdog);
+      duckWatchdog = null;
+    }
+    const rt = runtime;
+    if (!rt) return;
+    const target = MUSIC_BUS_TRIM * (ducked ? MUSIC_DUCK_FACTOR : 1);
+    const duration = ducked ? 0.12 : 0.3;
+    try {
+      rampParam(rt.musicBus.gain, target, rt.ctx.currentTime, duration);
+    } catch (err) {
+      noteError(err);
+    }
+    // Chromium may stop advancing a GainNode's AudioParam automation while the
+    // node has no audible input (e.g. stopAll stops the music during the
+    // restore ramp, or narration runs over silence). A wall-clock watchdog
+    // snaps the bus to the exact target if the ramp did not finish, so the
+    // music duck is ALWAYS restored — including after stopAll / hidden / errors.
+    const expected = ducked;
+    duckWatchdog = setTimeout(() => {
+      duckWatchdog = null;
+      try {
+        if (musicDucked !== expected) return;
+        const current = runtime;
+        if (!current) return;
+        const param = current.musicBus.gain;
+        if (Math.abs(param.value - target) > 0.01) {
+          param.cancelScheduledValues(0);
+          param.value = target;
+        }
+      } catch (err) {
+        noteError(err);
+      }
+    }, Math.round((duration + 0.2) * 1000));
   }
 
   function handleStateChange(): void {
@@ -369,6 +463,13 @@ export function createSoundscapeEngine(): SoundscapeEngine {
       if (suspendTimer !== null) {
         clearTimeout(suspendTimer);
         suspendTimer = null;
+      }
+      // Voice first: cuts any narration/pending load, restores the music duck
+      // and notifies listener(false, key) before the context suspends.
+      try {
+        voice.stop();
+      } catch (err) {
+        noteError(err);
       }
       const rt = runtime;
       if (!rt) return;
@@ -673,6 +774,69 @@ export function createSoundscapeEngine(): SoundscapeEngine {
     }
   }
 
+  /* ---------------- voice-over API ---------------- */
+
+  function voiceSupported(): boolean {
+    try {
+      return supported && hasAudioConstructor() && voice.manifestSize > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  function setVoiceEnabled(enabled: boolean): void {
+    try {
+      voice.setEnabled(Boolean(enabled));
+    } catch (err) {
+      noteError(err);
+    }
+  }
+
+  function getVoiceEnabled(): boolean {
+    return voice.isEnabled();
+  }
+
+  async function preloadVoice(keys: string[]): Promise<void> {
+    try {
+      await voice.preload(keys);
+    } catch (err) {
+      noteError(err);
+    }
+  }
+
+  function playVoice(key: string, opts?: VoiceOptions): boolean {
+    try {
+      return voice.play(key, opts);
+    } catch (err) {
+      noteError(err);
+      return false;
+    }
+  }
+
+  function stopVoice(): void {
+    try {
+      voice.stop();
+    } catch (err) {
+      noteError(err);
+    }
+  }
+
+  function isVoicePlaying(): boolean {
+    return voice.isPlaying();
+  }
+
+  function getVoiceKey(): string | null {
+    return voice.currentKey();
+  }
+
+  function setVoiceListener(cb: VoiceListener | null): void {
+    try {
+      voice.setListener(cb);
+    } catch (err) {
+      noteError(err);
+    }
+  }
+
   function stopAll(): void {
     try {
       desiredMood = 'silence';
@@ -680,6 +844,12 @@ export function createSoundscapeEngine(): SoundscapeEngine {
       if (suspendTimer !== null) {
         clearTimeout(suspendTimer);
         suspendTimer = null;
+      }
+      // Stop narration (idempotent): restores the music duck & emits listener(false).
+      try {
+        voice.stop();
+      } catch (err) {
+        noteError(err);
       }
       stopMoodsQuick(0.07);
       const rt = runtime;
@@ -700,6 +870,7 @@ export function createSoundscapeEngine(): SoundscapeEngine {
     const rt = runtime;
     let ctxState = 'none';
     let masterGain = 0;
+    let musicBusGain = 0;
     let currentMeter: MeterSnapshot = { rms: 0, peak: 0, centroidHz: 0 };
     if (rt) {
       ctxState = rt.ctx.state;
@@ -707,6 +878,11 @@ export function createSoundscapeEngine(): SoundscapeEngine {
         masterGain = round4(rt.master.gain.value);
       } catch {
         masterGain = 0;
+      }
+      try {
+        musicBusGain = round4(rt.musicBus.gain.value);
+      } catch {
+        musicBusGain = 0;
       }
       if (rt.ctx.state === 'running') {
         try {
@@ -750,6 +926,15 @@ export function createSoundscapeEngine(): SoundscapeEngine {
       activeSfxLeases = 0;
     }
 
+    const voiceBase = voice.debug();
+    const voiceSnapshot: VoiceDebugSnapshot = {
+      ...voiceBase,
+      ducked: musicDucked,
+      musicBus: musicBusGain,
+      musicBusBase: MUSIC_BUS_TRIM,
+      musicDuck: musicDucked ? MUSIC_DUCK_FACTOR : 1,
+    };
+
     return {
       supported,
       ctxState,
@@ -775,6 +960,7 @@ export function createSoundscapeEngine(): SoundscapeEngine {
       sfx: { ...sfxStats },
       meter: currentMeter,
       activeSfxLeases,
+      voice: voiceSnapshot,
       lastError,
     };
   }
@@ -798,5 +984,14 @@ export function createSoundscapeEngine(): SoundscapeEngine {
     playSfx,
     stopAll,
     debug,
+    voiceSupported,
+    setVoiceEnabled,
+    getVoiceEnabled,
+    preloadVoice,
+    playVoice,
+    stopVoice,
+    isVoicePlaying,
+    getVoiceKey,
+    setVoiceListener,
   };
 }

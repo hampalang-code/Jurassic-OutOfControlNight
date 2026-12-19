@@ -3,8 +3,9 @@
  * Owns screen flow, persistence, audio, chapter transitions, endings and the
  * QA debug bridge. The Three.js runtime lives in ./game/session.ts.
  */
-import { createGameUI, type GameUI, type SelectData, type SlotInfo, type UIHooks } from './ui';
+import { createGameUI, type ChapterCardData, type GameUI, type SelectData, type SlotInfo, type UIHooks } from './ui';
 import { createAudioEngine, type AudioEngine } from './audio';
+import { VOICE_PRELOAD } from './audio/voice-manifest';
 import { loadWorldArt, type LoadedArt } from './game/renderer';
 import { GameSession } from './game/session';
 import {
@@ -97,6 +98,7 @@ class App {
     this.meta = loadMeta(this.storage);
     this.audio.setMuted(Boolean(this.meta.muted));
     this.audio.setVolume(this.meta.volume ?? 0.8);
+    this.audio.setVoiceEnabled(this.meta.voice !== false);
 
     const hooks: UIHooks = {
       onStartNew: (character) => void this.startNew(character),
@@ -110,10 +112,16 @@ class App {
       onQuitToTitle: () => this.quitToTitle(),
       onVolumeChange: (volume) => this.setVolume(volume),
       onMuteChange: (muted) => this.setMuted(muted),
+      onVoiceToggle: (enabled) => this.setVoiceEnabled(enabled),
+      onVoicePlay: (scope, key) => this.playScreenVoice(scope, key),
+      onVoiceStop: () => this.stopVoice(),
       onUiSound: (name) => this.playUiSound(name),
       onOrientationBlocked: (blocked) => this.onOrientationBlocked(blocked),
     };
     this.ui = createGameUI(uiRoot, hooks);
+    this.audio.setVoiceListener((playing, key) => {
+      this.ui.setVoicePlaying?.(playing, key);
+    });
     this.installGestureUnlock();
     window.addEventListener('pagehide', () => this.persistSnapshot());
   }
@@ -187,6 +195,7 @@ class App {
   private cleanupSession(): void {
     const session = this.state.session;
     this.state.session = undefined;
+    this.stopVoice();
     gameInput.setEnabled(false);
     gameInput.reset();
     if (session) {
@@ -225,6 +234,7 @@ class App {
       lastCharacter: this.lastCharacter,
       muted: Boolean(this.meta.muted),
       volume: this.meta.volume ?? 0.8,
+      voiceEnabled: this.meta.voice !== false,
     });
   }
 
@@ -278,16 +288,19 @@ class App {
       this.state.endingTier = undefined;
       this.audio.setMusic('select');
       this.audio.setRain(0.35);
-      await this.ui.showChapterCard({
-        kind: 'prologue',
-        title: PROLOGUE_COPY.title,
-        enTitle: PROLOGUE_COPY.enTitle,
-        tagline: '努布拉岛 · 1993 年 6 月 11 日',
-        location: '风暴夜',
-        body: PROLOGUE_COPY.body,
-        artUrl: SCREEN_ART.chapterArt.prologue,
-        continueLabel: '进入风暴夜',
-      });
+      await this.showCardWithVoice(
+        {
+          kind: 'prologue',
+          title: PROLOGUE_COPY.title,
+          enTitle: PROLOGUE_COPY.enTitle,
+          tagline: '努布拉岛 · 1993 年 6 月 11 日',
+          location: '风暴夜',
+          body: PROLOGUE_COPY.body,
+          artUrl: SCREEN_ART.chapterArt.prologue,
+          continueLabel: '进入风暴夜',
+        },
+        'prologue',
+      );
       await this.showChapterCardFor(1, run, 'new');
       await this.launchSession(run, undefined, { skipIntro: false });
     } catch (err) {
@@ -336,17 +349,21 @@ class App {
     const body = isContinue
       ? [`继续第 ${chapter} 章 · ${meta.location}`, `最近检查点：${run.checkpointLabel || '章节起点'}`]
       : [];
-    await this.ui.showChapterCard({
-      kind: 'chapter',
-      chapter,
-      title: meta.title,
-      enTitle: meta.enTitle,
-      tagline: meta.tagline,
-      location: meta.location,
-      body,
-      artUrl: SCREEN_ART.chapterArt[String(chapter) as '1' | '2' | '3'],
-      continueLabel: isContinue ? '继续行动' : '进入章节',
-    });
+    this.preloadChapterVoice(chapter);
+    await this.showCardWithVoice(
+      {
+        kind: 'chapter',
+        chapter,
+        title: meta.title,
+        enTitle: meta.enTitle,
+        tagline: meta.tagline,
+        location: meta.location,
+        body,
+        artUrl: SCREEN_ART.chapterArt[String(chapter) as '1' | '2' | '3'],
+        continueLabel: isContinue ? '继续行动' : '进入章节',
+      },
+      `chapter:${chapter}`,
+    );
   }
 
   private async launchSession(run: RunSave, startPhaseId: string | undefined, opts: { skipIntro?: boolean } = {}): Promise<void> {
@@ -361,6 +378,7 @@ class App {
     this.state.orientationPaused = false;
     this.state.endingTier = undefined;
     this.unlockAudio();
+    this.preloadChapterVoice(run.chapter);
     const session = new GameSession({
       character: run.character,
       chapter: run.chapter,
@@ -450,9 +468,14 @@ class App {
     const session = this.state.session;
     if (!session || this.state.screen !== 'game' || this.state.paused) return;
     if (!session.isPlaying()) return;
+    this.stopVoice();
     session.setPaused(true);
     this.state.paused = true;
     const run = this.state.run ?? session.run;
+    if (this.meta.voice !== false) {
+      const archiveKeys = Object.values(VOICE_PRELOAD.archives).flat();
+      if (archiveKeys.length) void this.audio.preloadVoice(archiveKeys);
+    }
     this.ui.showPause({
       character: session.character,
       chapter: session.chapterId,
@@ -463,10 +486,12 @@ class App {
       locked: false,
       muted: Boolean(this.meta.muted),
       volume: this.meta.volume ?? 0.8,
+      voiceEnabled: this.meta.voice !== false,
     });
   }
 
   private resume(): void {
+    this.stopVoice();
     const session = this.state.session;
     if (!session) {
       this.ui.hidePause();
@@ -509,6 +534,60 @@ class App {
     this.unlockAudio();
     const sfx = name === 'back' ? 'ui_back' : name === 'confirm' ? 'ui_confirm' : 'ui_click';
     this.audio.playSfx(sfx, { volume: 0.55 });
+  }
+
+  private setVoiceEnabled(enabled: boolean): void {
+    const on = Boolean(enabled);
+    this.meta = setMetaSettings(this.meta, { voice: on });
+    saveMeta(this.meta, this.storage);
+    this.audio.setVoiceEnabled(on);
+    if (!on) {
+      this.stopVoice();
+      this.ui.setVoicePlaying?.(false, null);
+    }
+  }
+
+  /** Stop the current narration/voice clip and tell the UI (if it listens). */
+  private stopVoice(): void {
+    this.audio.stopVoice();
+  }
+
+  /** UI 「朗读结局 / 朗读档案」buttons route here. */
+  private playScreenVoice(scope: 'ending' | 'archive', key?: string): void {
+    if (this.meta.voice === false) return;
+    this.unlockAudio();
+    if (scope === 'ending') {
+      const character = this.state.character;
+      const tier = this.state.endingTier;
+      if (!character || !tier || this.state.screen !== 'ending') return;
+      this.audio.playVoice(`ending:${character}:${tier}`);
+      return;
+    }
+    if (!key) return;
+    this.audio.playVoice(`archive:${key}`);
+  }
+
+  private preloadChapterVoice(chapter: ChapterId): void {
+    if (this.meta.voice === false) return;
+    const keys = VOICE_PRELOAD.chapters[String(chapter) as '1' | '2' | '3'] ?? [];
+    if (keys.length) void this.audio.preloadVoice(keys);
+  }
+
+  /**
+   * Show a prologue/chapter card and auto-read it with the narrator voice.
+   * The card never auto-advances: any click/Space/continue cuts the voice and
+   * resolves; the pending play (if any) is cancelled by stopVoice().
+   */
+  private async showCardWithVoice(data: ChapterCardData, voiceKey: string): Promise<void> {
+    const voiceOn = this.meta.voice !== false;
+    if (voiceOn) void this.audio.preloadVoice([voiceKey]);
+    const shown = this.ui.showChapterCard(data);
+    if (voiceOn) this.audio.playVoice(voiceKey);
+    try {
+      await shown;
+    } finally {
+      this.stopVoice();
+    }
   }
 
   /* ------------------------------------------------------------------ */
@@ -584,7 +663,14 @@ class App {
       deaths: run.deaths,
       isNewUnlock,
       unlocks: this.meta.endings[character] ?? { dawn: false, survivor: false },
+      voiceEnabled: this.meta.voice !== false,
     });
+    // Q8-A: auto-read the ending (title + quote + 3 paragraphs) in the chosen
+    // character's own voice. Any footer action calls cleanupSession → stopVoice.
+    if (this.meta.voice !== false) {
+      this.unlockAudio();
+      this.audio.playVoice(`ending:${character}:${tier}`);
+    }
   }
 
   /* ------------------------------------------------------------------ */
@@ -662,7 +748,7 @@ class App {
     if (this.debugInstalled) return;
     this.debugInstalled = true;
     const debug = {
-      version: '1.0.0',
+      version: '1.1.0',
       getState: () => {
         const session = this.state.session;
         const sessionState = session ? session.debugState() : null;
@@ -693,6 +779,9 @@ class App {
           audio: {
             muted: this.audio.getMuted(),
             volume: this.audio.getVolume(),
+            voiceEnabled: this.audio.getVoiceEnabled(),
+            voicePlaying: this.audio.isVoicePlaying(),
+            voiceKey: this.audio.getVoiceKey(),
           },
         };
       },
@@ -803,12 +892,26 @@ class App {
         this.setVolume(volume);
         return true;
       },
+      setVoiceEnabled: (enabled: boolean) => {
+        this.setVoiceEnabled(Boolean(enabled));
+        return true;
+      },
+      stopVoice: () => {
+        this.stopVoice();
+        return true;
+      },
+      audioDebug: () => {
+        const engine = this.audio as unknown as { debug?: () => unknown };
+        return typeof engine.debug === 'function' ? engine.debug() : null;
+      },
       resetAll: () => {
         this.cleanupSession();
         resetAll(this.storage);
         this.meta = loadMeta(this.storage);
         this.audio.setMuted(Boolean(this.meta.muted));
         this.audio.setVolume(this.meta.volume ?? 0.8);
+        this.audio.setVoiceEnabled(this.meta.voice !== false);
+        this.stopVoice();
         this.state.run = undefined;
         this.state.character = undefined;
         this.state.chapter = 1;

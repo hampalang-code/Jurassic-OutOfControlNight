@@ -4,7 +4,7 @@
 >
 > 风暴夜，努布拉岛。四名角色，三条路线，六种恐龙，一个黎明前的撤离航班。
 
-2D 剪纸 / 丝网印刷电影海报风的视觉，承载在 Three.js 正交场景中：雨、雾、暖光、阴影、视差与镜头震动共同构成一场 15–25 分钟的电影感冒险。**桌面键盘与手机横屏触控双端同权，全程不需要鼠标。** 所有美术、音乐与文本均为原创，无外部素材、无网络请求、无电影片段/台词/配乐/肖像。
+2D 剪纸 / 丝网印刷电影海报风的视觉，承载在 Three.js 正交场景中：雨、雾、暖光、阴影、视差与镜头震动共同构成一场 15–25 分钟的电影感冒险。**桌面键盘与手机横屏触控双端同权，全程不需要鼠标。** 全部美术、音乐、音效、文本与**普通话配音**均为原创/原创演绎：配音为构建期生成并本地打包的 AI 合成语音（非真人演员、非电影原声），**运行时不联网、无外部请求**；无电影片段/台词/配乐/肖像。
 
 ![标题画面](docs/screenshots/01-title-desktop.png)
 
@@ -44,9 +44,10 @@ cd /Users/adon/Documents/hampalang-code/恐龙乱斗
 ./scripts/pnpm dev          # 开发服务器 127.0.0.1:5173
 ./scripts/pnpm build        # tsc --noEmit + vite build → dist/
 ./scripts/pnpm preview      # 预览 dist/ → 127.0.0.1:4173
-./scripts/pnpm test         # Vitest 单元测试（209+ 项）
+./scripts/pnpm test         # Vitest 单元测试（239 项，含配音清单/哈希/覆盖）
 ./scripts/pnpm typecheck    # TypeScript 严格检查
-./scripts/verify.sh         # 一键执行 typecheck + test + build
+./scripts/verify.sh         # 一键执行 typecheck + test + 配音清单审计 + build
+./scripts/voice/run-all.sh   # （可选）从文案重新生成全部配音；构建期需联网装 edge-tts，游玩不需要
 ```
 
 ### 1.3 调试与重置参数
@@ -65,7 +66,7 @@ cd /Users/adon/Documents/hampalang-code/恐龙乱斗
 
 ### 2.1 流程
 
-标题 → 选择角色 → 序章卡 → 章节卡 → 三章冒险 → 专属结局卡。首次进入时，选角页会展示 4 名角色的定位、难度、技能摘要、专属目标与已解锁结局。
+标题 → 选择角色 → 序章卡（自动朗读）→ 章节卡（自动朗读）→ 三章冒险 → 专属结局卡（所选角色声线自动朗读）。首次进入时，选角页会展示 4 名角色的定位、难度、技能摘要、专属目标与已解锁结局。
 
 - **开局四选一，整局锁定**；每人有独立存档槽与两档结局（`黎明` / `幸存者`）。
 - 每章有 **2–3 个自动检查点**（即阶段起点）；倒地后从最近检查点无限重试并回满生命，已收集档案与已完成专属节点不回退。
@@ -85,7 +86,7 @@ cd /Users/adon/Documents/hampalang-code/恐龙乱斗
 | 交互 | `E` |
 | 技能 | `K` |
 | 暂停 / 继续 | `Esc` |
-| 推进 / 跳过对白与章节卡 | `Space` / `Enter` / 点击任意处；对话可点「跳过」 |
+| 推进 / 跳过对白与章节卡 | `Space` / `Enter` / 点击任意处；对白与章节卡会随语音自动推进/朗读，点击可立即切到下一句/下一屏并截断当前语音；对话可点「跳过」 |
 | 菜单 | `Enter` 确认 / `Tab` 切换 / 数字键选择角色 |
 
 **手机 / 平板（横屏）**
@@ -93,6 +94,8 @@ cd /Users/adon/Documents/hampalang-code/恐龙乱斗
 - 左侧虚拟摇杆移动；右侧「攻击 / 闪避 / 技能」；靠近可交互物时浮现情境交互键；顶部暂停按钮。
 - 竖屏时显示「请横屏游玩」遮罩并暂停模拟；转回横屏自动继续。
 - 触控控件仅在触屏设备或 `?touch=1` 时显示；桌面键盘与移动触控共用同一套自动瞄准/交互逻辑。
+- **配音开关**：标题页顶部「配音 开/关」与暂停页「配音 开/关」均可切换（默认开，随 meta 持久化）；关闭后所有语音不加载/不播放，并回退纯文本节奏；主音量/静音同时控制配音，播放语音时音乐自动压低约 5–6dB。
+- **朗读入口**：暂停页档案阅读器右下角「朗读档案 / 停止」；结局页标题区「朗读结局 / 停止朗读」；序章/章节卡/过场/HUD 无线电自动朗读。
 
 **潜行规则（无需额外按键）**
 
@@ -161,16 +164,27 @@ cd /Users/adon/Documents/hampalang-code/恐龙乱斗
 - **风格**：限定色板剪纸 / 丝网印刷电影海报——粗墨线轮廓、分层纸片阴影、有限色、纸张颗粒与半调纹理、琥珀暖光对风暴冷青；不复刻官方 Logo、电影海报或演员肖像。
 - **运行时世界美术**（`src/art/world/**`，约 60 余件）：4 名角色 × 4 帧、6 种恐龙 × 3 帧、3 个 NPC、全部环境/园区/室内道具、3 套可无缝平铺地面（雨林 / 游客中心 / 围栏区）、阴影/暖光/草丛/阴影遮罩 FX。
 - **屏幕美术**（`src/art/screens/**`）：1600×900 标题背景、选角背景、原创中英字标与徽记、4 张 600×800 角色肖像、序章 + 3 章 16:9 插画、4×2 张 900×1200 结局卡、favicon、磁带图标。
-- 全部由 Canvas 2D / SVG 代码生成，无外部图片、字体文件或 URL。
+- 全部由 Canvas 2D / SVG 代码生成，无外部图片、字体文件或 URL（配音为独立音频资产，见 §3.2）。
 
 ![选角画面](docs/screenshots/02-select-desktop.png)
 
-### 3.2 音频（全部原创，WebAudio 实时合成）
+### 3.2 音频与配音
+
+**音乐 / 雨声 / 音效（WebAudio 实时合成，无采样文件）**
 
 - **原创五音“Nightfall”动机** 在 7 个音乐 mood 中变奏：`title` / `select` / `jungle` / `chase` / `interior` / `climax` / `ending`。
 - 独立雨声环境层（随章节/阶段 0–0.95 强度变化）、31 个音效：UI、脚步、闪避、命中、受伤、霸王龙/迅猛龙/双脊龙吼叫、双脊龙喷吐、似鸡龙群奔、四角色技能、陷阱、信号弹、麻醉、锤击、电击、拾取、档案、检查点、无线电、警报、雷、船、失败、专属节点完成、心跳。低生命（≤30）或高危险度时自动触发心跳声。
 - 主链路含增益 + DynamicsCompressor；首次用户手势解锁（iOS/Safari 兼容）；隐藏页面自动暂停/恢复；静音与音量持久化。
-- 无采样文件、无外部音频、无电影主题旋律引用。实现见 `src/audio/**`，自检页 `artifacts/audio/preview.html`（本地工作区证据，不纳入 git）。
+- 无采样音乐/音效、无外部音频、无电影主题旋律引用。实现见 `src/audio/**`，自检页 `artifacts/audio/preview.html`（本地工作区证据，不纳入 git）。
+
+**普通话配音（105 条；AI 合成、构建期生成、本地打包、运行时离线）**
+
+- **覆盖**：RADIO 34 组 / 72 句（HUD 无线电与过场对白）、12 条专属节点反馈、序章（标题 + 4 段）、3 张章节卡、8 篇结局（标题 + 引语 + 3 段正文，所选角色本人声线）、9 份档案（标题 + 来源 + 正文，点播朗读）。合计约 24.8 分钟语音。
+- **声线与选角**（试听第一轮全部 A）：哈蒙德 = Yunyang、格兰特 = Yunxi、萨特勒 = Xiaoyi、穆尔多 = YunJhe、马尔科姆 = Yunjian、电台 = HsiaoChen、系统广播 = Yunxia、旁白 = Xiaoxiao；穆尔多/电台使用带轻微台湾口音的普通话声线；结局由对应角色声线朗读，序章/章节卡/档案由旁白朗读。
+- **来源与合规**：台词原创；语音为 **Microsoft Edge TTS（zh-CN / zh-TW 神经网络语音）构建期生成**的 MP3，随游戏打包（`public/voice/**`，105 条约 8.5MiB / 24.8 分钟），运行时**不访问第三方、不联网**；不含电影原声、不模仿电影演员；**非真人录音**。制作信息与 README 明示「AI 合成配音」。
+- **处理与混音**：HUD 无线电 / 过场 / 节点反馈走轻无线电滤镜（highpass 180Hz → peaking 1.7kHz +4.5dB → lowpass 3.3kHz → tanh 软削波），旁白 / 结局 / 档案为干净叙事声；播放语音时音乐自动压低约 5–6dB（0.68 → 0.3264）；语音经主音量/静音；暂停/死亡/退出/切章/跳过立即停声并恢复音乐。
+- **节奏**：HUD 字幕停留 = max(原公式, 语音时长 + 0.4s)；过场对白逐句语音，并在语音结束 + 0.6s 后自动切下一句（点击/Space/Enter 可提前切句并截断当前语音，Skip 结束整段）；序章/章节卡自动朗读、不自动翻页；结局自动朗读、不自动跳转；档案默认不自动播；关闭配音或语音缺失时回退原纯文本节奏。
+- **工程**：生成/校验脚本在 `scripts/voice/**`（构建期工具，需联网安装 `edge-tts`；游玩无需网络）；清单 `src/audio/voice-manifest.ts`（由脚本生成，含 key/文件/时长/预载/选角）与 `public/voice/manifest.json`；播放由 `src/audio/voice.ts` 接入同一 WebAudio 引擎（`AudioEngine` 新增 `playVoice/stopVoice/preloadVoice/setVoiceEnabled/...`）。详见 `docs/DESIGN.md §7.1`。
 
 ### 3.3 渲染与镜头
 
@@ -193,7 +207,9 @@ src/
     tokens.ts             调色板、字体栈、SVG 工具
     screens.ts + screens/ 标题/字标/肖像/章节卡/结局卡（SVG → data URL）
     world.ts + world/     运行时角色/恐龙/道具/地面/FX（Canvas 2D）
-  audio/                  原创 WebAudio 引擎：engine/music/sfx/rain/dsp/core
+  audio/                  原创 WebAudio 引擎 + 配音播放：engine/music/sfx/rain/dsp/core
+    voice.ts              VoiceController：预载/播放/停止/无线电滤镜/音乐压低/事件
+    voice-manifest.ts     生成清单：105 条配音 key/文件/时长/分组/预载/选角
   content/                标题/角色/章节/9 档案/12 节点/8 结局/34 条无线电（纯数据 + 测试）
   game/
     types.ts              领域类型
@@ -210,49 +226,55 @@ src/
       chapter3.ts         围栏区/诱饵站/乱斗/码头（3 阶段）
       types.ts / index.ts
   tests / tests/unit       Vitest 单元测试
+public/voice/             105 条本地配音 MP3 + manifest.json（构建期生成；随 dist 打包）
+scripts/voice/            配音生成/清单/校验脚本（构建期工具；重新生成需联网装 edge-tts）
 tests/e2e/                 ego-browser 端到端 QA 脚本与辅助库
 docs/                      设计定稿、QA 计划/报告、交付截图
-artifacts/                 各模块自检预览与 QA 证据（非运行时依赖）
+artifacts/                 各模块自检预览与 QA 证据（非运行时依赖，含 voice 试听/生成报告）
 ```
 
-- **技术栈**：Vite 7 + TypeScript 5.9（strict）+ Three.js 0.187；Vitest 4 单元测试；无前端框架。运行时零第三方依赖（除 Three.js），无网络请求。
+- **技术栈**：Vite 7 + TypeScript 5.9（strict）+ Three.js 0.187；Vitest 4 单元测试；无前端框架。运行时零第三方依赖（除 Three.js）；**无外部网络请求**（仅同源本地静态资源：脚本/美术/配音；配音 MP3 由 `public/voice/**` 随构建打包）。
 - **存档**：`localStorage`；4 个角色槽位键 `jp_nightfall_run_v1_<char>` + meta 键 `jp_nightfall_meta_v1`。阶段起点/档案/节点自动保存；`pagehide` 时追加快照；损坏数据安全回退；隐私模式不可用时游戏仍可运行（仅不持久化）。
 - **章节脚本**：每章 3 个阶段（Phase），阶段进入即检查点；阶段内通过 `spawnEnemy` / `addInteractable` / `talk` / `queueRadio` / `setCameraFocus` / `advancePhase` / `finishChapter` 编排。死亡重进当前阶段；继续时按 `checkpointId` 直接进入对应阶段。
 - **AI**：潜行型（迅猛龙/双脊龙）按「巡逻 → 怀疑/调查 → 追击 → 前摇 → 攻击 → 恢复 → 击退/陷阱/脱战」状态机运行；视线锥 + 遮挡 + 隐蔽区 + 噪音 + 群体警觉；A* 绕障 + 直线加速。T-Rex 使用直线追击与场景脚本；乱斗使用脚本化演员 + 可操作节点。
-- **单测**：存档/结局（42 项）、内容完整性（77 项）、输入（17 项）、角色/数值（12 项）、导航/碰撞/A*（30 项）、地图可通行性（16 项）、音频核心（15 项）等。
+- **单测**：存档/结局、内容完整性、输入、角色/数值、导航/碰撞/A*、地图可通行性、音频核心，以及配音清单/哈希/覆盖/预载/时长/存档字段（`tests/unit/voice.test.ts`）等；最终数量见 §5 与 QA 报告。
 
 ---
 
 ## 5. 验收与测试
 
-> 完整证据、截图与逐项结果见 [`docs/qa/REPORT.md`](docs/qa/REPORT.md)，测试计划见 [`docs/qa/PLAN.md`](docs/qa/PLAN.md)。
+> 完整证据、截图与逐项结果见 [`docs/qa/REPORT.md`](docs/qa/REPORT.md) 与配音专项 [`docs/qa/VOICE_REPORT.md`](docs/qa/VOICE_REPORT.md)（测试计划见 [`docs/qa/PLAN.md`](docs/qa/PLAN.md)）。
 
 ### 5.1 自动化检查（最近一次运行）
 
 | 检查 | 结果 |
 | --- | --- |
-| `./scripts/verify.sh`（typecheck + test + build） | 通过；typecheck 0 error，build 成功 |
-| `./scripts/pnpm test` | **209 / 209 通过**（9 个测试文件：内容、存档、角色、输入、导航/碰撞/A*、地图可达性、音频核心） |
-| `./scripts/pnpm build` | 通过；`dist/` JS 1.57 MB（gzip 412.8 KB）、CSS 128.8 KB（gzip 23.8 KB） |
-| 真实应用冒烟（标题/帮助/静音/音频解锁/选角/返回/手机/竖屏/无外网/无 console 错误） | **44 / 44 通过** |
-| 8 结局矩阵（4 人 × 2 档 + 解锁/标题/文案/专属节点/档案统计/`ending-*` 按钮/返回标题/重玩） | **171 / 171 通过**（8 cases） |
-| 系统 UI 回归（暂停/继续/重开本章/返回标题/刷新继续/档案阅读/帮助/音量/静音/竖屏/触控/4 槽/重新开始确认） | **72 / 72 通过**（无 HMR 集成服务器，最终版） |
-| 关键系统与死亡检查点（真实敌人伤害/倒地/检查点重试/阶段推进/4 槽/继续/重开/音量静音/触控模拟/竖屏/无外网/无 console 错误） | **29 / 29 通过** |
-| 触控目标尺寸专项（暂停按钮/结局三按钮 ≥44px、命中层、可点击、无溢出） | **13 / 13 通过**（pause 46×46；ending 87×46 / 110×46 / 87×46；无溢出） |
-| 桌面纯键盘真实通关（Grant：真实移动、真实 E 交互、真实阶段触发与章节推进；长距离仅用 teleport 定位） | **21 / 21 通过**；3 章、0 倒地、0 debug fallback、真实节点 3/3、真实档案 9/9、真实主交互 12 次；85.9s；黎明结局、重玩/开局清空、解锁保留 |
-| 手机触控真实通关（Sattler，844×390：真实摇杆/攻击/闪避/技能/交互按钮；长距离仅用 teleport 定位） | **40 / 44**；余 4 项为触控目标尺寸 42px，已统一改为 46px 并通过上述 13/13 专项复测。流程本身：3 章、0 倒地、0 fallback、真实 9/9 档案、3/3 节点、12 次真实交互、黎明结局、结局后选角/返回标题均通过 |
-| 静态构建预览（`http://127.0.0.1:4173/`，最终 `dist`） | **19 / 19 通过**（QA `preview-smoke`）；无外部请求、无 console 错误、无异常状态码 |
+| `./scripts/verify.sh`（typecheck + test + 配音清单审计 + build） | 通过；typecheck 0 error、单测 **239/239**、配音审计 **34/34**、build 成功 |
+| `./scripts/pnpm test` | **239 / 239 通过**（10 个测试文件；新增 `tests/unit/voice.test.ts` 30 项：哈希/覆盖/预载/时长/文件/存档 voice 字段） |
+| `./scripts/pnpm build` | 通过；`dist/` JS 1.61 MB（gzip 422.3 KB）、CSS 132.3 KB（gzip 24.4 KB）；`dist/` 约 11 MB（含 105 条配音 9.7 MB） |
+| 配音资产/清单审计（`scripts/voice/validate.mjs`，`verify.sh` 内） | **34 / 34 通过**：105 条（72 radio + 12 node + 1 prologue + 3 card + 8 ending + 9 archive）、8,926,992 B / 24.8 分钟、RADIO 72 + 节点 12 全部命中新哈希、`VOICE_PRELOAD` 全量覆盖、105 条解码非静音、无外链、0 失败/0 重试 |
+| 配音 E2E（`tests/e2e/voice.mjs`：桌面 + 844×390 触控） | **132 / 132 通过**（无并发浏览器活动下的最终复跑）：标题/暂停开关持久化、序章/卡自动朗读+点击切断（148ms）、对白逐句自动推进（实测 **8861ms** ≈ 语音 8256+600）、点击/Space 切句截断（4ms）、Skip、HUD 多行字幕随语音（line1 语音间隔 **7848ms** ≈ clip 7440+400；line2 字幕随语音结束隐藏）、暂停立停/恢复重播、死亡立停（~368ms，0 迟到起播）、节点/结局/档案朗读切换、duck 0.68→0.3264→0.68、静音/关闭、无外网/无 404/无 console 错误 |
+| 真实应用冒烟（标题/帮助/静音/音频解锁/选角/返回/手机/竖屏/无外网/无 console 错误） | **44 / 44 通过**（配音版最终复跑通过） |
+| 8 结局矩阵（4 人 × 2 档 + 解锁/标题/文案/专属节点/档案统计/`ending-*` 按钮/返回标题/重玩） | **171 / 171 通过**（配音版最终复跑通过；含 `ending-voice` 自动朗读/停止不误伤结局判定） |
+| 系统 UI 回归（暂停/继续/重开本章/返回标题/刷新继续/档案阅读/帮助/音量/静音/竖屏/触控/4 槽/重新开始确认） | **72 / 72 通过**（配音版最终复跑通过） |
+| 关键系统与死亡检查点（真实敌人伤害/倒地/检查点重试/阶段推进/4 槽/继续/重开/音量静音/触控模拟/竖屏/无外网/无 console 错误） | **29 / 29 通过**（配音版最终复跑通过） |
+| 触控目标尺寸专项（暂停/结局按钮 ≥44px、命中层、可点击、无溢出） | **13 / 13 通过**（配音版最终复跑通过）；配音版新增 `title-voice-toggle`、`pause-voice-toggle`、`archive-read-voice`、`ending-voice` 的尺寸/命中/无溢出由 `voice.mjs`（132 项）与 UI 自检覆盖 |
+| 桌面纯键盘真实通关（Grant，配音版：真实移动、真实 E 交互、真实阶段触发与章节推进；长距离仅用 teleport 定位） | **22 / 22 通过**；3 章、0 倒地、0 debug fallback、真实节点 3/3、真实档案 9/9、真实主交互 12 次；96.2s；黎明结局、重玩/开局清空、解锁保留；音频 context running |
+| 手机触控真实通关（Sattler，844×390，配音版：真实摇杆/攻击/闪避/技能/交互按钮；长距离仅用 teleport 定位） | **45 / 45 通过**；3 章、0 倒地、0 debug fallback、真实节点 3/3、真实档案 9/9、真实主交互 12 次；86.5s；黎明结局「一个都不能少」；触控配音控件与自动推进正常 |
+| 静态构建预览（`http://127.0.0.1:4173/`，最终 `dist` + 配音） | **19 / 19 通过**（QA `preview-smoke`，4173 终构建 `index-CRxFkiCG.js`）；lead 终构建冒烟：标题/选角/序章语音/对白自动提示/结局语音/按钮正常，0 error、0 4xx、0 外网 |
 
 ### 5.2 已验证范围与已知限制
 
-- **已实测**：Chromium 桌面 1440×900、手机横屏 844×390 / 932×430（设备模拟 + CDP 触控）、竖屏 390×844；通过 `ego-browser` 真实驱动页面（点击、键盘、触控、截图、console/网络监听）。
-- **未实测**：真实 iOS Safari / Android 真机（仅按标准 Web APIs 兼容实现，未做真机矩阵）；音频内容的主观听感（自动化解锁/状态/无异常已测，音乐与音效无法在无头环境试听）；长时间（>1 小时）运行的内存/性能曲线；Safari 上的首次手势解锁细节。
-- **数据说明**：8 结局矩阵、UI 组件/系统回归与部分快速分支使用内置调试钩子（`finishChapterNow` / `node` / `startRun` / `teleport` 等）驱动；真实键盘与真实触控各有一条完整三章通关流程，采用「长距离 teleport 定位 + 真实移动/真实交互/真实阶段触发/真实章节推进/真实结局与重玩」，详见 QA 报告。桌面流程 0 倒地、真实 3/3 节点与 9/9 档案；触控流程 0 倒地、真实 9/9 档案与 3/3 节点。所有长距离定位仅用于缩短自动测试时间，不代表玩家需要 debug。
+- **已实测**：Chromium 桌面 1440×900、手机横屏 844×390 / 932×430（设备模拟 + CDP 触控）、竖屏 390×844；通过 `ego-browser` 真实驱动页面（点击、键盘、触控、截图、console/网络监听）。配音版额外验证了 105 条资产、语音清单/哈希/预载、HUD 字幕-语音同步、对白自动推进/截断、暂停/死亡/切章停声、结局/档案朗读切换、音乐压低、开关持久化、手机 844×390 热区/无溢出、无外网/无 404。（`voice` 套件在无并发浏览器活动时 **132/132**；并发重负载/后台节流会把 rAF 与墙钟计时拉长，QA 已复现并归因为测试环境，见 `VOICE_REPORT.md`。）
+- **未实测**：真实 iOS Safari / Android 真机（仅按标准 Web APIs 兼容实现，未做真机矩阵）；音频与配音的主观听感（自动化解锁/状态/电平/无异常已测，音乐/音效/配音音色无法在无头环境试听）；长时间（>1 小时）运行的内存/性能曲线；Safari 上的首次手势解锁与配音解码细节。
+- **低帧率说明**：既有引擎游戏时钟 `dt = min(0.05, …)`；页面帧率 <20fps 时游戏时钟慢于墙钟，HUD 无线电字幕会晚于语音结束而滞留（音频本身按真实时间播放；最终 QA 在 60fps 级干净环境实测字幕 = 语音 + 0.4s，误差 <100ms）。正常桌面/移动视口下不触发；后续可改为墙钟/音频时钟收尾字幕。
+- **配音说明**：105 条配音为**构建期 AI 合成**（Microsoft Edge TTS 神经网络语音）并本地打包，**不是真人演员录音，也不模仿电影演员**；不含英文声轨、战斗短呼号、选角台词或标题播报；序章/结局/档案为长叙事（单条 33–62 秒），Muldoon 黎明结局 62.3 秒；删改文案后需 `./scripts/voice/run-all.sh --force` 重录（跳过逻辑只看文件是否存在）；重新生成需联网安装 `edge-tts`，**游玩不需要网络**；公开发布前请自行评估 Edge TTS 输出的使用条款。
+- **数据说明**：8 结局矩阵、UI 组件/系统回归与部分快速分支使用内置调试钩子（`finishChapterNow` / `node` / `startRun` / `teleport` 等）驱动；真实键盘与真实触控各有一条完整三章通关流程，采用「长距离 teleport 定位 + 真实移动/真实交互/真实阶段触发/真实章节推进/真实结局与重玩」，详见 QA 报告。配音版桌面流程 22/22、0 倒地、真实 3/3 节点、9/9 档案、12 主交互（96.2s）；触控流程 45/45、0 倒地、真实 3/3 节点、9/9 档案、12 主交互（86.5s）。所有长距离定位仅用于缩短自动测试时间，不代表玩家需要 debug。
 - **性能目标**：桌面目标 60fps、移动视口目标 30fps+；已实现低帧率自适应像素比；未做专业帧率/内存基准测试（仅运行时体感与自动化长时间流程观察）。
 - **已知小项**：`RADIO.prologue` 保留为备用开场无线电，当前由 `PROLOGUE_COPY` 序章卡承担同一信息；`ch3_dock` 在进入乱斗与开闸门时各播一次；`ch3_node_missed` 仅在开闸门后仍有节点未完成时播报；触控暂停与结局按钮原为 42px，交付前已提高到 46px；Ch1 维护站通电后留 5 秒收尾时间并自动进入过场；Ch2 厨房目标箭头直接指向控制室入口 (1760,900)。
 - **兼容性**：目标为近 4 年 iOS Safari / Android Chrome 横屏手机与平板，以及近 2 年桌面 Chrome/Edge/Safari；不支持 IE / 无 WebGL2 环境。
 - **不做**：PWA 安装、云存档、多人、联网排行榜、内购。
-- **QA 已记录的 P3/未验证项**（详见 `docs/qa/REPORT.md` §6–§7）：`RADIO.prologue` 未使用；标题 tagline 在 1440×900 有一个孤字折行；部分英文副标/辅助标签字号偏小（9–10px）；触控 HUD 信息密度较高；Malcolm 与 Muldoon 未做完整真实三章通关（仅结局矩阵 + 选角/存档/槽位/结局页验证）；Muldoon 陷阱事件、Malcolm 诱饵、Grant 直觉、Sattler 被动、潜行/噪音、中毒 DoT 等专项仅由代码审查/单测/其他套件间接覆盖；未做无 teleport 的完整 15–25 分钟步行与性能基准；真实 iOS/Android/Safari 与听感未验证。
+- **QA 已记录的 P3/未验证项**（详见 `docs/qa/REPORT.md` 与 `docs/qa/VOICE_REPORT.md`）：`RADIO.prologue` 未使用；标题 tagline 在 1440×900 有一个孤字折行；部分英文副标/辅助标签字号偏小（9–10px）；触控 HUD 信息密度较高；Malcolm 与 Muldoon 未做完整真实三章通关（仅结局矩阵 + 选角/存档/槽位/结局页验证）；Muldoon 陷阱事件、Malcolm 诱饵、Grant 直觉、Sattler 被动、潜行/噪音、中毒 DoT 等专项仅由代码审查/单测/其他套件间接覆盖；未做无 teleport 的完整 15–25 分钟步行与性能基准；真实 iOS/Android/Safari 与听感（音乐/音效/配音音色）未验证；配音版尚未由人工逐条试听校对读音/语气，仅做资产/解码/电平/状态/时序自动化验收；Malcolm/Muldoon 的完整配音版真实通关未单跑（结局/节点/语音由哑测与 voice 套件覆盖）；长素材（8 结局全文、9 档案、序章全文、其余无线电/节点）未逐一等待自然播完（已实播 prologue、chapter:1、ch1 intro、char intro、brachio、stampede 首句、节点、档案、结局等代表条目）；`visual.mjs`（旧视觉脚本占位选择器失效）、`ui-components.mjs`（旧 harness 无配音 mock）、`systems-game.mjs` 未重跑，视觉由 11–14 + 01/08/10 重拍 + 热区/溢出/命中断言覆盖。
 
 ### 5.3 截图
 
@@ -270,19 +292,24 @@ artifacts/                 各模块自检预览与 QA 证据（非运行时依�
 - `10-ending-grant-dawn.png` — 结局卡示例（Grant · 黎明）
 - `ending-mobile-844x390-latest.png` — 手机横屏结局页（46px 触控热区复测版）
 - `ending-grant-dawn-desktop-1440x900.png` — QA 真实通关截图：Grant 黎明结局（桌面）
+- `11-voice-pause.png` — 暂停页与配音开关（配音版）
+- `12-voice-ending.png` — 结局页自动朗读与「停止朗读」（配音版）
+- `13-voice-archive.png` — 档案阅读器「朗读档案」（配音版）
+- `14-voice-mobile.png` — 手机 844×390 暂停页：配音开关与档案（配音版）
+- `ending-voice-mobile-844x390.png` — 手机结局页朗读按钮（配音版）
 - `ending-sattler-dawn-touch-phone-844x390.png` — QA 真实触控通关截图：Sattler 黎明结局（手机）
 
-> 截图均取自最终构建（4173）或 QA 最终复测；完整过程截图与逐项证据见 `artifacts/qa/` 与 `docs/qa/REPORT.md`。
+> 截图均取自最终构建（4173）或 QA 最终复测；`01-title`、`08-pause`、`10-ending` 已用配音版终构建覆盖（含配音开关/朗读按钮），`11–14` 为配音版专项。完整过程截图与逐项证据见 `artifacts/qa/`、`docs/qa/REPORT.md` 与 `docs/qa/VOICE_REPORT.md`。
 
 ---
 
 ## 6. 原创与版权声明
 
-本作是**非商业同人致敬作品**，与 Universal Pictures、Amblin Entertainment 及相关权利人无关；*Jurassic Park* 相关名称与设定归其权利人所有。本作不含电影片段、台词、配乐或演员肖像；所有角色形象、故事、美术、音乐、音效与文本均为原创演绎，请勿用于商业用途。标题字标与园区视觉均为原创设计，不复刻官方 Logo 或电影海报。
+本作是**非商业同人致敬作品**，与 Universal Pictures、Amblin Entertainment 及相关权利人无关；*Jurassic Park* 相关名称与设定归其权利人所有。本作不含电影片段、台词、配乐或演员肖像；所有角色形象、故事、美术、音乐、音效与文本均为原创演绎，请勿用于商业用途。**配音为 AI 合成语音（Microsoft Edge 神经网络语音，仅构建期生成、本地打包），不是真人演员录音，也不模仿任何电影演员的声音；不含电影原声。** 标题字标与园区视觉均为原创设计，不复刻官方 Logo 或电影海报。
 
 - 设计定稿：`docs/DESIGN.md`
 - 叙事设定与埋点表：`artifacts/narrative/NARRATIVE_BIBLE.md`（本地工作区证据；`artifacts/` 按 `.gitignore` 不纳入 git，但随工作区交付）
-- 制作：Agent Team（概念/设计、程序/关卡、原创美术、原创音频、原创文本、测试/验收）
+- 制作：Agent Team（概念/设计、程序/关卡、原创美术、原创音频、原创配音（AI 合成）、原创文本、测试/验收）
 - 制作信息亦可在游戏内标题页「制作信息」查看。
 
 ---
@@ -313,7 +340,9 @@ dbg.killPlayer(); dbg.setHp(80); dbg.damagePlayer(20); dbg.setGodMode(true);
 dbg.setNodes([true, true, false]); dbg.setArchives(['ch1-1']);
 dbg.showEnding('grant', 'dawn'); // 直接打开结局页并写入解锁（4 人 × 2 档视觉检查）
 dbg.pause(); dbg.resume(); dbg.setMuted(true); dbg.setVolume(0.5);
+dbg.setVoiceEnabled(false); dbg.stopVoice(); dbg.audioDebug(); // 配音开关/停声/引擎调试（含 voice.playing/key/ducked/musicBus）
 dbg.returnToTitle(); dbg.resetAll();
+// getState().audio 含 voiceEnabled / voicePlaying / voiceKey；getState().meta.voice 为持久化开关
 ```
 
 阶段 ID：
@@ -328,6 +357,8 @@ dbg.returnToTitle(); dbg.resetAll();
 - 第二章：`archive-ch2-1/2/3`、`node-<character>`、`ch2-security`、`ch2-pantry`（非格兰特）、`ch2-breaker-1/2/3`、`ch2-terminal`、`ch2-exit`
 - 第三章：`archive-ch3-1/2/3`、`node-<character>`、`ch3-breaker`、`ch3-lure-console`、`ch3-gate`、`ch3-boat`
 
+配音相关 testid：`title-voice-toggle`、`pause-voice-toggle`、`archive-read-voice`、`ending-voice`；存档/设置中的配音开关字段为 `meta.voice`（默认 `true`）。配音生成/清单/校验命令见 `scripts/voice/README.md`；构建产物 `dist/voice/**` 与 `public/voice/**` 一致。
+
 端到端 QA 脚本位于 `tests/e2e/`，运行方式与依赖见 `tests/e2e/README.md`。推荐 QA 使用两个非 HMR 端口：
 
 - 开发热更新：`./scripts/pnpm dev` → `127.0.0.1:5173`（团队协作时可能因文件保存自动刷新）
@@ -340,9 +371,10 @@ dbg.returnToTitle(); dbg.resetAll();
 
 - 章节与地图是手工编排的固定关卡；未做程序化生成、章节选择或难度菜单。
 - 结局按「3/3 节点 → 黎明，否则幸存者」两档判定，未做更细的多分支；各角色专属线以每章 1 个节点 + 结局文本/插画呈现。
-- 音频为实时合成，风格化优先于真实采样；如需更写实的环境音，可替换 `src/audio/` 的实现而无需改动游戏逻辑。
+- 音乐/雨声/音效为实时合成，风格化优先于真实采样；配音为**构建期 AI 合成 + 本地打包**（非真人录音、非电影演员模仿），不含英文轨、战斗短呼号、选角台词或标题播报；如需真人配音或英文轨，可按现有清单/接口替换 `public/voice/**` 并重新生成清单（无需改动关卡逻辑）。
+- 配音单条约 3–62 秒（结局/序章/档案为长叙事，Muldoon 黎明结局 62.3 秒；全量 105 条、24.8 分钟、约 8.5MiB）；播放语音时音乐压低 0.48×；HUD 无线电字幕会随语音延长；关闭配音后回退原纯文本节奏。AI 合成语音的听感未经真人评审（自动化已验播放/电平/状态/无异常）。
 - 美术为程序化 Canvas/SVG，运行时在启动时生成（约数百毫秒到 1 秒级）；低端设备首次加载可能稍慢，加载页会先显示。
-- 若未来要公开发布，请先自行评估 *Jurassic Park* 相关名称/设定的同人使用边界；本作仅作为非商业同人演示。
+- 若未来要公开发布，请先自行评估 *Jurassic Park* 相关名称/设定的同人使用边界，以及 Microsoft Edge TTS 语音输出用于公开发布/商业用途的许可条款；本作仅作为非商业同人演示。
 
 ---
 

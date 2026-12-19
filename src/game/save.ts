@@ -57,6 +57,7 @@ export function createEmptyMeta(): MetaSave {
     endings,
     muted: false,
     volume: 0.8,
+    voice: true,
   };
 }
 
@@ -77,6 +78,7 @@ export function normalizeMeta(raw: unknown): MetaSave {
   if (typeof data.volume === 'number' && Number.isFinite(data.volume)) {
     base.volume = Math.min(1, Math.max(0, data.volume));
   }
+  if (typeof data.voice === 'boolean') base.voice = data.voice;
   return base;
 }
 
@@ -220,12 +222,13 @@ export function applyEndingUnlock(
   return { meta: next, isNewUnlock };
 }
 
-export function setMetaSettings(meta: MetaSave, patch: { muted?: boolean; volume?: number }): MetaSave {
+export function setMetaSettings(meta: MetaSave, patch: { muted?: boolean; volume?: number; voice?: boolean }): MetaSave {
   const next: MetaSave = { ...meta };
   if (typeof patch.muted === 'boolean') next.muted = patch.muted;
   if (typeof patch.volume === 'number' && Number.isFinite(patch.volume)) {
     next.volume = Math.min(1, Math.max(0, patch.volume));
   }
+  if (typeof patch.voice === 'boolean') next.voice = patch.voice;
   return next;
 }
 

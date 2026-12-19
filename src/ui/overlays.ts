@@ -483,7 +483,7 @@ function creditsHtml(): string {
     <section class="ui-credit-block">
       <h3 class="ui-credit-heading"><span>制作名单</span><em>CREDITS</em></h3>
       <dl class="ui-credit-list">${credits}</dl>
-      <p class="ui-credit-note">全部插画、场景、音乐、音效与文本均由 Agent Team 原创，并以代码程序化生成；不包含任何外部图片、字体、音频或网络请求。</p>
+      <p class="ui-credit-note">全部插画、场景、音乐、音效与文本均由 Agent Team 原创，并以代码程序化生成；配音为 AI 合成语音（Microsoft Edge 神经网络语音，构建期生成、本地打包），不是真人演员录音，也不模仿电影演员。游戏运行时无外部请求与网络依赖（仅同源本地资源）。</p>
     </section>
     <section class="ui-credit-block ui-credit-disclaimer">
       <h3 class="ui-credit-heading"><span>同人声明</span><em>FAN DISCLAIMER</em></h3>
@@ -494,6 +494,6 @@ function creditsHtml(): string {
       <h3 class="ui-credit-heading"><span>操作说明</span><em>FIELD MANUAL</em></h3>
       ${manualHtml()}
     </section>
-    <div class="ui-credit-foot">VERSION 1.0 · 1993.06.11 / NUBLAR ISLAND · 风暴夜 · 黎明前最后一班船</div>
+    <div class="ui-credit-foot">VERSION 1.1 · 1993.06.11 / NUBLAR ISLAND · 风暴夜 · 黎明前最后一班船</div>
   `;
 }

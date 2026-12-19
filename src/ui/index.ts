@@ -82,6 +82,8 @@ class GameUiApp implements GameUI {
   private touchMode = false;
   private muted = false;
   private volume = 0.7;
+  private voicePlaying = false;
+  private voiceKey: string | null = null;
   private pausePending = false;
   private pausePendingTimer = 0;
   private destroyed = false;
@@ -159,6 +161,7 @@ class GameUiApp implements GameUI {
     this.closeOverlaysForSystemScreen();
     this.hidePrimaryScreens();
     this.hud.hide();
+    this.resetVoiceState();
     this.screen = 'loading';
     this.loading.show(text);
     this.syncRoot();
@@ -169,6 +172,7 @@ class GameUiApp implements GameUI {
     this.closeOverlaysForSystemScreen();
     this.hidePrimaryScreens();
     this.hud.hide();
+    this.resetVoiceState();
     this.screen = 'fatal';
     this.loading.hide();
     this.fatal.show(message);
@@ -183,6 +187,7 @@ class GameUiApp implements GameUI {
     this.ending.hide();
     this.select.hide();
     this.hud.hide();
+    this.resetVoiceState();
     this.screen = 'title';
     this.title.show(data);
     this.syncRoot();
@@ -196,6 +201,7 @@ class GameUiApp implements GameUI {
     this.ending.hide();
     this.title.hide();
     this.hud.hide();
+    this.resetVoiceState();
     this.screen = 'select';
     this.select.show(data);
     this.syncRoot();
@@ -213,6 +219,7 @@ class GameUiApp implements GameUI {
     this.closePauseForOverlay();
     if (this.info.isOpen()) this.info.close(true);
     this.dialogue.forceResolve();
+    this.resetVoiceState();
     const wasGame = this.screen === 'game';
     if (!wasGame) {
       this.hud.hide();
@@ -249,6 +256,7 @@ class GameUiApp implements GameUI {
     if (this.info.isOpen()) this.info.close(true);
     if (this.pause.isOpen()) this.hidePause();
     if (this.dialogue.isOpen()) this.dialogue.forceResolve();
+    this.resetVoiceState();
     this.screen = 'game';
     this.hud.show(hud);
     this.touch.update(hud);
@@ -265,7 +273,10 @@ class GameUiApp implements GameUI {
     if (this.destroyed) return;
     this.clearPausePending();
     if (this.info.isOpen()) this.info.close(true);
+    // main stops any playing voice before opening pause; start from a clean slate.
+    this.resetVoiceState();
     this.pause.show(data);
+    this.pause.setVoicePlaying(false, null);
     this.syncRoot();
   }
 
@@ -273,6 +284,7 @@ class GameUiApp implements GameUI {
     if (this.destroyed) return;
     this.clearPausePending();
     this.pause.hide();
+    this.resetVoiceState();
     this.syncRoot();
   }
 
@@ -292,8 +304,13 @@ class GameUiApp implements GameUI {
     this.title.hide();
     this.select.hide();
     this.hud.hide();
+    // Ending auto-play may start before or after showEnding(); keep an ending
+    // voice state if it already started, otherwise start clean.
+    const expectedKey = `ending:${data.character}:${data.tier}`;
+    if (!(this.voicePlaying && this.voiceKey === expectedKey)) this.resetVoiceState();
     this.screen = 'ending';
     this.ending.show(data);
+    this.ending.setVoicePlaying(this.voicePlaying, this.voiceKey);
     this.syncRoot();
   }
 
@@ -311,14 +328,36 @@ class GameUiApp implements GameUI {
     this.fatal.hide();
     this.hud.hide();
     this.toast.clear();
+    this.resetVoiceState();
     this.screen = 'none';
     this.syncRoot();
+  }
+
+  /** Reflect actual voice playback state reported by the audio engine. */
+  setVoicePlaying(playing: boolean, key?: string | null): void {
+    if (this.destroyed) return;
+    this.voicePlaying = !!playing;
+    this.voiceKey = key ?? null;
+    this.pause.setVoicePlaying(this.voicePlaying, this.voiceKey);
+    this.ending.setVoicePlaying(this.voicePlaying, this.voiceKey);
+  }
+
+  private resetVoiceState(): void {
+    this.voicePlaying = false;
+    this.voiceKey = null;
   }
 
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
     this.clearPausePending();
+    if (this.voicePlaying) {
+      try {
+        this.hooks.onVoiceStop?.();
+      } catch {
+        /* ignore */
+      }
+    }
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('resize', this.onResize);
     if (this.coarseMq) {

@@ -33,6 +33,8 @@ export interface TitleData {
   lastCharacter?: CharacterId;
   muted: boolean;
   volume: number;
+  /** Voice-over switch (persisted in meta.voice; default true). */
+  voiceEnabled: boolean;
 }
 
 export interface SelectData {
@@ -63,6 +65,14 @@ export interface DialogueData {
   allowSkip?: boolean;
   /** If set, auto-advances after this many ms once a line is fully revealed. */
   autoAdvanceMs?: number;
+  /**
+   * Optional per-line auto-advance delay (ms after the line is fully revealed).
+   * Takes precedence over autoAdvanceMs; 0/undefined for a line = manual advance
+   * for that line. Used to follow the duration of a voice clip.
+   */
+  lineAutoAdvanceMs?: number[];
+  /** Called whenever a line becomes active (for per-line voice playback). */
+  onLineShow?: (index: number, line: RadioLine) => void;
 }
 
 export interface HudState {
@@ -104,6 +114,7 @@ export interface PauseData {
   locked?: boolean;
   muted: boolean;
   volume: number;
+  voiceEnabled: boolean;
 }
 
 export interface EndingData {
@@ -119,6 +130,7 @@ export interface EndingData {
   deaths: number;
   isNewUnlock: boolean;
   unlocks: EndingUnlockState;
+  voiceEnabled: boolean;
 }
 
 export interface UIHooks {
@@ -133,6 +145,12 @@ export interface UIHooks {
   onQuitToTitle(): void;
   onVolumeChange(volume: number): void;
   onMuteChange(muted: boolean): void;
+  /** Toggle narration voice-over (persisted in meta.voice). */
+  onVoiceToggle?(enabled: boolean): void;
+  /** Request voice playback for the current ending or archive (`key` = archive id). */
+  onVoicePlay?(scope: 'ending' | 'archive', key?: string): void;
+  /** Stop the current narration/voice playback. */
+  onVoiceStop?(): void;
   onUiSound?(name: 'click' | 'back' | 'confirm'): void;
   onOrientationBlocked?(blocked: boolean): void;
 }
@@ -152,6 +170,8 @@ export interface GameUI {
   hidePause(): void;
   showToast(text: string, kind?: 'info' | 'success' | 'danger'): void;
   showEnding(data: EndingData): void;
+  /** Reflect actual voice playback state (auto-play/end/stop) on UI controls. */
+  setVoicePlaying?(playing: boolean, key?: string | null): void;
   hideAll(): void;
   destroy(): void;
 }

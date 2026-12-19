@@ -24,6 +24,14 @@
  *  - `stopAll()` stops music/rain/scheduled voices and frees nodes; any later
  *    setMusic/setRain/playSfx starts the engine again. Page hide pauses and
  *    restores the current mood/rain automatically.
+ *  - Voice-over (./voice.ts): `preloadVoice(keys)` fetches + decodes local
+ *    clips from `voice-manifest` (deduped, never rejects); `playVoice(key,
+ *    { radio?, volume? })` ducks the music bus (~0.48x) and plays through the
+ *    light radio chain or clean; `stopVoice()` is idempotent and invalidates
+ *    pending loads (generation token); `setVoiceListener` receives
+ *    (true, key) on start and (false, key) on end/stop/failure. Muted or
+ *    volume 0 blocks new playVoice calls; mid-clip mute simply silences the
+ *    master. `voiceSupported()` is false when the manifest is empty.
  */
 import { createSoundscapeEngine } from './engine';
 import type { AudioEngine, SoundscapeEngine } from './types';
@@ -37,6 +45,9 @@ export type {
   SfxName,
   SfxOptions,
   SoundscapeEngine,
+  VoiceDebugSnapshot,
+  VoiceListener,
+  VoiceOptions,
 } from './types';
 
 export {

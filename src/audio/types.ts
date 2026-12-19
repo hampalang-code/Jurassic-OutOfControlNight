@@ -58,6 +58,16 @@ export interface SfxOptions {
   rate?: number;
 }
 
+export interface VoiceOptions {
+  /** Force the light radio filter chain on/off. Defaults to clip.radio. */
+  radio?: boolean;
+  /** Linear clip gain multiplier, clamped to 0..1.5. Defaults to 1. */
+  volume?: number;
+}
+
+/** Called with (true, key) when a voice clip starts and (false, key) when it ends/stops/fails. */
+export type VoiceListener = (playing: boolean, key: string | null) => void;
+
 export interface AudioEngine {
   /** Must be called from a user gesture at least once (iOS/Safari). */
   unlock(): Promise<void>;
@@ -70,6 +80,27 @@ export interface AudioEngine {
   setRain(intensity: number): void;
   playSfx(name: SfxName, opts?: SfxOptions): void;
   stopAll(): void;
+
+  /* ------------------------- voice-over ------------------------- */
+  /** True when the browser supports WebAudio and the voice manifest has clips. */
+  voiceSupported(): boolean;
+  /** Master switch for narration; disabling stops the current clip and blocks playVoice. */
+  setVoiceEnabled(enabled: boolean): void;
+  getVoiceEnabled(): boolean;
+  /** Fetch + decode clips into the cache, deduplicated. Always resolves (never rejects). */
+  preloadVoice(keys: string[]): Promise<void>;
+  /**
+   * Play a manifest clip. Returns false when disabled/unsupported/muted/volume 0,
+   * hidden, key unknown, or no AudioContext can be started for this gesture.
+   * A pending earlier play is cancelled (generation token) before starting.
+   */
+  playVoice(key: string, opts?: VoiceOptions): boolean;
+  /** Idempotent: cuts the current/pending clip, restores music duck and notifies the listener. */
+  stopVoice(): void;
+  isVoicePlaying(): boolean;
+  getVoiceKey(): string | null;
+  /** Single listener for voice start/stop events; pass null to remove. */
+  setVoiceListener(cb: VoiceListener | null): void;
 }
 
 export interface MeterSnapshot {
@@ -79,6 +110,35 @@ export interface MeterSnapshot {
   peak: number;
   /** Spectral centroid of the current output in Hz. */
   centroidHz: number;
+}
+
+export interface VoiceDebugSnapshot {
+  enabled: boolean;
+  playing: boolean;
+  key: string | null;
+  /** Decoded AudioBuffers currently cached. */
+  loaded: number;
+  /** Distinct clip keys currently being fetched/decoded. */
+  pending: number;
+  /** Distinct clip keys whose last load attempt failed. */
+  failed: number;
+  /** Whether the music bus is currently ducked for narration. */
+  ducked: boolean;
+  lastError: string | null;
+  /* -------- additive diagnostics (useful for preview / QA) -------- */
+  supported: boolean;
+  /** Number of clips in the voice manifest. */
+  manifest: number;
+  /** Filter mode of the current session (true = radio chain), or null when idle. */
+  radio: boolean | null;
+  /** Raw fetched clips waiting for an AudioContext to decode (pre-gesture preload). */
+  prefetched: number;
+  /** Current musicBus gain (linear). */
+  musicBus: number;
+  /** Unducked musicBus gain. */
+  musicBusBase: number;
+  /** Music duck multiplier target: 1 when idle, 0.48 while narration plays. */
+  musicDuck: number;
 }
 
 export interface AudioDebugSnapshot {
@@ -114,6 +174,8 @@ export interface AudioDebugSnapshot {
   meter: MeterSnapshot;
   /** Active SFX throttle leases (cooldown/concurrency slots in use). */
   activeSfxLeases: number;
+  /** Voice-over playback / cache / duck state. */
+  voice: VoiceDebugSnapshot;
   lastError: string | null;
 }
 

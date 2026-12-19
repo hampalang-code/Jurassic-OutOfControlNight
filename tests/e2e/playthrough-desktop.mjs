@@ -18,6 +18,12 @@ const c = qa.createChecker("playthrough-desktop");
 const evidence = { at: new Date().toISOString(), screenshots: [], chapters: [], attempts: [] };
 const content = await game.loadContentExpectations();
 const expectedDawn = content.endings.find((e) => e.character === "grant" && e.tier === "dawn");
+const uniqueReal = (actions, kind) =>
+  new Set(
+    actions
+      .filter((a) => a.type === "interact" && a.kind === kind && a.method !== "debug" && a.ok !== false)
+      .map((a) => a.id),
+  );
 const spawnShot = async (name, dir = "artifacts/qa/playthrough") => {
   const p = await qa.shot(page, name, { dir });
   evidence.screenshots.push(p);
@@ -119,8 +125,11 @@ if (botResult) {
       total: botResult.actions.length,
       interactions: botResult.actions.filter((a) => a.type === "interact").length,
       nodeReal: botResult.actions.filter((a) => a.type === "interact" && a.kind === "node" && a.method !== "debug" && a.ok !== false).length,
-      archiveReal: botResult.actions.filter((a) => a.type === "interact" && a.kind === "archive" && a.method !== "debug" && a.ok !== false).length,
-      mainReal: botResult.actions.filter((a) => a.type === "interact" && a.kind === "main" && a.method !== "debug" && a.ok !== false).length,
+      archiveReal: uniqueReal(botResult.actions, "archive").size,
+      mainReal: uniqueReal(botResult.actions, "main").size,
+      nodeChapters: botResult.actions.filter((a) => a.type === "interact" && a.kind === "node" && a.method !== "debug" && a.ok !== false).map((a) => a.id),
+      archiveIds: [...uniqueReal(botResult.actions, "archive")],
+      mainIds: [...uniqueReal(botResult.actions, "main")],
       debugFallbacks: botResult.actions.filter((a) => a.fallback || a.type === "advancePhaseFallback").length,
       walkActions: botResult.actions.filter((a) => a.type === "walk").length,
     },
@@ -130,9 +139,12 @@ if (botResult) {
   c.check("play.bot.reachedEnding", botResult.result === "ending", `result=${botResult.result}; chapters=${JSON.stringify(botResult.chapters)}; deaths=${botResult.deaths}`);
   c.check("play.bot.threeChapters", [1, 2, 3].every((ch) => botResult.chapters.includes(ch)), `chapters=${JSON.stringify(botResult.chapters)}`);
   c.check("play.bot.noDebugFallback", botResult.fallbacks === 0, `fallbacks=${botResult.fallbacks} (${JSON.stringify(botResult.actions.filter((a) => a.fallback || a.type === "advancePhaseFallback"))})`);
-  c.check("play.bot.realNodes", bs.actionSummary.nodeReal >= 3, `real node interactions=${bs.actionSummary.nodeReal} (expect 3)`);
-  c.check("play.bot.realArchives", bs.actionSummary.archiveReal === 9, `real archive interactions=${bs.actionSummary.archiveReal} (expect 9)`);
-  c.check("play.bot.realMain", bs.actionSummary.mainReal >= 3, `real main interactions=${bs.actionSummary.mainReal}`);
+  // Count unique REAL (walk+E) interaction targets. E triggers the nearest enabled interactable, so the
+  // action log is attributed to the actual target (see lib/play.mjs approachAndInteract).
+  c.check("play.bot.realNodes", bs.actionSummary.nodeReal === 3, `real node interactions=${bs.actionSummary.nodeReal} (${bs.actionSummary.nodeChapters.join(",")})`);
+  c.check("play.bot.realArchives", bs.actionSummary.archiveReal === 9, `real archive targets=${bs.actionSummary.archiveReal} (${bs.actionSummary.archiveIds.join(",")})`);
+  c.check("play.bot.realMain", bs.actionSummary.mainReal >= 10, `real main targets=${bs.actionSummary.mainReal} (${bs.actionSummary.mainIds.join(",")})`);
+  c.check("play.bot.realInteractions", bs.actionSummary.interactions >= 21, `real interactions=${bs.actionSummary.interactions} (expect >= 21: 3 nodes + 9 archives + >= 9 main)`);
 } else {
   c.fail("play.bot.reachedEnding", `playthrough failed after attempts: ${JSON.stringify(attemptErrors)}`);
 }
