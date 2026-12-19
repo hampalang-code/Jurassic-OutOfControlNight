@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>QA Input Probe</title>
+    <style>
+      html, body { margin: 0; padding: 0; background: #07110d; color: #f5e9cf; font-family: sans-serif; height: 100%; overflow: hidden; }
+      #out { position: fixed; inset: 8px; font-size: 12px; white-space: pre-wrap; pointer-events: none; }
+      #pad { position: fixed; right: 16px; bottom: 16px; width: 160px; height: 160px; border: 2px solid #f0a63a; border-radius: 50%; touch-action: none; }
+      #btn { position: fixed; right: 200px; bottom: 40px; width: 100px; height: 100px; background: #c8402e; color: #fff; border-radius: 16px; display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; }
+      #pad-dot { position: absolute; left: 60px; top: 60px; width: 40px; height: 40px; background: #f0a63a; border-radius: 50%; }
+    </style>
+  </head>
+  <body>
+    <div id="out"></div>
+    <div id="pad"><div id="pad-dot"></div></div>
+    <div id="btn">ATTACK</div>
+    <script>
+      window.__probe = { events: [], keysDown: new Set(), touch: 'ontouchstart' in window, maxTouchPoints: navigator.maxTouchPoints, pointer: 'PointerEvent' in window };
+      const out = document.getElementById('out');
+      function rec(type, detail) {
+        window.__probe.events.push({ type, detail, t: Math.round(performance.now()) });
+        render();
+      }
+      function render() {
+        const p = window.__probe;
+        out.textContent = JSON.stringify({
+          viewport: { w: innerWidth, h: innerHeight, dpr: devicePixelRatio },
+          touch: p.touch, maxTouchPoints: p.maxTouchPoints,
+          keysDown: [...p.keysDown], last: p.events.slice(-8),
+        }, null, 2);
+        document.title = 'probe ' + innerWidth + 'x' + innerHeight;
+      }
+      addEventListener('keydown', (e) => { window.__probe.keysDown.add(e.key); rec('keydown', e.key); });
+      addEventListener('keyup', (e) => { window.__probe.keysDown.delete(e.key); rec('keyup', e.key); });
+      const btn = document.getElementById('btn');
+      for (const t of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click']) {
+        btn.addEventListener(t, (e) => rec('btn:' + t, e.pointerType || (e.touches ? 'touches=' + e.touches.length : '')), { passive: true });
+      }
+      const pad = document.getElementById('pad');
+      const dot = document.getElementById('pad-dot');
+      let active = null;
+      function padMove(e) {
+        const r = pad.getBoundingClientRect();
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        const t = e.touches ? e.touches[0] : e;
+        const dx = t.clientX - cx, dy = t.clientY - cy;
+        const len = Math.hypot(dx, dy) || 1;
+        const k = Math.min(1, len / (r.width / 2));
+        const nx = dx / len * k, ny = dy / len * k;
+        dot.style.transform = `translate(${nx * 60}px, ${ny * 60}px)`;
+        window.__probe.lastAxis = { x: nx, y: -ny };
+        rec('pad:move', { x: nx, y: -ny });
+      }
+      pad.addEventListener('pointerdown', (e) => { active = e.pointerId; pad.setPointerCapture?.(e.pointerId); rec('pad:down', { pt: e.pointerType, x: e.clientX, y: e.clientY }); padMove(e); });
+      pad.addEventListener('pointermove', (e) => { if (active === e.pointerId) padMove(e); });
+      pad.addEventListener('pointerup', (e) => { active = null; rec('pad:up', { pt: e.pointerType }); window.__probe.lastAxis = { x: 0, y: 0 }; });
+      rec('ready', null);
+      render();
+    </script>
+  </body>
+</html>
