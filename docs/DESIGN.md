@@ -1,127 +1,112 @@
-# 《侏罗纪公园：失控之夜》设计定稿
+# 《侏罗纪公园：失控之夜》v2.0 — 实现设计（Implementation Design）
 
-> 原创非商业同人 2.5D 恐龙冒险游戏 · 2D 视觉 + Three.js 正交场景 · 桌面键盘 / 手机横屏触控 · 全程无鼠标操作
+> 设计契约（锁定决策 Q1–Q29）见 [`docs/V2_DESIGN.md`](V2_DESIGN.md)。
+> 本文记录 **v2.0 写实生存重构** 的落地架构、模块边界、数据流、验证方式与已知限制。
+> v1.1 经典版设计保留在 [`docs/DESIGN-v1.1.md`](DESIGN-v1.1.md) 与 git tag `v1.1-classic`。
 
-## 1. 一句话与范围
+## 1. 总体结构
 
-- 标题：**《侏罗纪公园：失控之夜》** / `JURASSIC PARK: NIGHTFALL`；最终章标题「恐龙乱斗」。
-- 平台：单人浏览器游戏。桌面键盘与手机/平板横屏触控双端同权；纯静态构建，无后端、不联网；不做 PWA。
-- 目标单局时长：15–25 分钟；3 章；4 名可选角色（开局四选一，整局锁定）；6 种恐龙；9 份园区档案；8 张结局卡（4 人 × 2 档）。
-- 基调：电影感惊悚冒险，PG-13，无血腥；所有恐龙不会死亡，只会被击退、麻醉或引开。
-- 语言：简体中文界面与剧情，角色名中英对照；**含完整普通话配音（AI 合成，见 §7.1）**，对白仍以文本 + 无线电字幕呈现，字幕永远保留。
-- 标题字标、插画、场景、音乐、音效与文本全部原创；配音为原创台词的 AI 合成语音（Microsoft Edge 神经网络语音，构建期生成、随游戏本地打包），不含电影原声、不模仿演员；不复刻官方 Logo、演员肖像、电影海报或 John Williams 旋律；无运行时外部素材与网络请求。
+```
+index.html ──► src/v2/main.ts           App：屏幕流转 / 存档 meta / 配音路由 / QA debug 桥
+                 │
+                 ├─ src/v2/art/**       程序化 Canvas 美术（生物 / 世界 / 屏幕 / 结局卡）
+                 ├─ src/v2/ui/**        DOM UI（标题/选角/序章/章节卡/HUD/对话/暂停/安全屋/档案/结局/失败）
+                 ├─ src/v2/content/**   叙事内容（SCRIPT/RADIO/档案/日志/节点/结局/NPC/支线/事件/教程）
+                 ├─ src/v2/world/**     三张半开放地图（地图数据 + 校验 + 测试 + MAPS.md）
+                 ├─ src/v2/game/**      类型/data/章节/存档/economy/progression/渲染器/引擎
+                 ├─ src/v2/core/**      InputManager + 数学/随机工具
+                 ├─ src/audio/**        原创 WebAudio 音乐（12 mood）+ 56 SFX + 252 条配音清单
+                 └─ public/voice-v2/**  Edge TTS 构建期生成的 252 条 MP3（19.65MB）
+```
 
-## 2. 操作
+v1.1 源码（`src/{art,ui,game,content,audio}`、`tests/e2e/**`、`public/voice/**`、`scripts/voice/**`）完整保留；`v1.1-classic` tag 可随时对比/回退。`index.html` 只加载 v2 入口。
 
-- **桌面**：`WASD` / 方向键移动；`J` 攻击（可按住）；`Space` 闪避；`E` 交互；`K` 技能；`Esc` 暂停。自动瞄准，无鼠标。
-- **移动端**：横屏；左侧虚拟摇杆，右侧「攻击 / 闪避 / 技能」按钮；靠近可交互物时浮现「交互」键；顶部暂停按钮。
-- 潜行无额外按键：草丛 / 掩体自动隐蔽；移动、攻击、闪避、踩到碎石或玻璃会制造噪音。
-- 竖屏出现旋转提示；首次点按解锁音频。
+## 2. 关键模块
 
-## 3. 角色与技能组
+### 2.1 `src/v2/game/engine.ts`（约 4.7k 行）
+单一 `GameEngine` 持有 run 状态与全部实时逻辑，由 `App` 以 `EngineHost` 注入依赖：
 
-统一「普攻 + 1 主动技能 + 1 被动」，全部非致命，自动朝面向或最近目标攻击。
+- **契约**：`EngineHost = { content, maps, audio, ui, input, getMeta, getSettings, saveRun, unlockCodex, portraitUrl, openArchive, onChapterComplete, onEnding, onRunFailed }`。
+- **主循环**：`requestAnimationFrame` → `update(dt)`（输入/瞄准/移动/碰撞/闪避/体力/手电/换弹/开火/技能/道具/投射物/恐龙 AI/交互/事件/环境/无线电/结局检查）→ `render(dt)`（构建 `RenderScene` 交渲染器）。
+- **玩家**：HP 100、体力、冲刺、闪避（无敌帧/体力）、潜行（藏身区 + 蹲伏/隐蔽判定）、手电电量、医疗包/电池/诱饵/陷阱/应急针、受击/死亡/复活、硬核单命。
+- **战斗**：6 武器 + 2 工具；弹匣/备弹/换弹/切枪；投射物（手枪/霰弹多弹丸/步枪/麻醉镖/信号弹）；近战（地质锤/电击器）；弱点（头部/正面胸腹）；6 种恐龙独立 HP、感官、AI 状态机（idle/patrol/alert/chase/attack/stunned/sedated/flee/dead）；T-Rex 2600 HP、怒态、咆哮、破掩体、踩踏震屏、Boss 血条、掉落；环境击杀（电围栏 175/130、爆炸桶 165/130、陷阱/信号枪诱饵/麻醉）。
+- **生存/成长**：安全屋升级 7 类、制作 7 配方、补给/休息/等待/存档、NPC 救援增益、动态事件 24 个（暴风/断电/围栏故障/迁徙/猎群/求救/空投/无线电信号/营地袭击）、支线 9 条、档案/日志/节点。
+- **流程**：主线步骤（Ch1 4 步 / Ch2 4 步 / Ch3 5 步）；章节末结算（`Progression.resolveChapterEnd`）→ 无线电尾声 → `onChapterComplete` / `onEnding`；死亡 → `onRunFailed`。
+- **渲染**：`buildScene` 输出 `RenderScene`（地图、环境、玩家、角色、恐龙、拾取物、标记、动态灯、贴花、特效、隐藏道具）；`RenderEnv` 含 phase/darkness/rain/storm/interior/visibility/flashlight/zoom/powerOut/`camX,camY`（T-Rex Boss 镜头构图）。
+- **调试桥**：`getDebugState()` 与 `debug*` 方法（teleport/interact/damageDino/spawnDino/setPhase/completeMain/openBase/acceptQuest/completeQuest/triggerEvent/killPlayer…）；`main.ts` 对 QA 暴露 `window.__JP_DEBUG__`。
+- **2.5D 命中/瞄准**：恐龙按绘制体尺寸定义命中半径（T-Rex 148、腕龙 120、三角龙 88、迅猛/双脊 46–48）；头部/正面胸腹为弱点；鼠标悬停在恐龙绘制体上时瞄准辅助把射线吸附到其地面位置；纯键盘 `K` 自动瞄准最近威胁；触屏右摇杆同辅助；可在设置关闭 `aimAssist`。
 
-| 角色 | 定位 / 难度 | 普攻 | 主动技能 | 被动 | 专属线（3 节点） |
-| --- | --- | --- | --- | --- | --- |
-| 艾伦·格兰特 | 探索 / 均衡 ★★☆ | 近战地质锤：短距、强硬直 | **猎食者直觉**：8 秒显形足迹、隐藏线索、恐龙弱点与专属支线方向 | 靠近档案/线索自动提示 | **找到孩子们**：① 围栏区踪迹 ② 厨房储藏室救出蒂姆与莱克斯 ③ 码头确认登船 |
-| 艾莉·萨特勒 | 生存 / 高容错 ★☆☆ | 近战电击棒：短距、中硬直 | **急救处置**：回复 40 生命并解毒 | 医疗包效果 +50%、毒伤减半、可安抚草食恐龙 | **生命线**：① 安抚三角龙、取抗毒血清 ② 医疗室救治安保 ③ 码头处理伤员并送船 |
-| 伊恩·马尔科姆 | 控场 / 技术 ★★★ | 远程信号枪：短程、低伤、吸引注意 | **混沌诱饵**：吸引范围内恐龙 5 秒；多只恐龙靠近会互斗 | 攻击前摇预警更清晰；诱饵期间移速 +15% | **混沌预言**：① 取回笔记/记录仪 ② 控制室记录失序数据 ③ 校准诱饵并验证预言 |
-| 罗伯特·穆尔多 | 战斗 / 陷阱 ★★☆ | 远程麻醉镖：中距、中伤、可打断 | **猎场陷阱**：禁锢踩中的恐龙 3 秒并增伤 | 对陷阱/硬直目标伤害 +35%，射程更远 | **猎场看守的救赎**：① 取回装备与日志 ② 陷阱制服一只迅猛龙 ③ 围栏区布下最后陷阱断后 |
+### 2.2 `src/v2/game/renderer.ts`（Three.js 2.5D）
+- 正交相机，世界 y 向下 → Three y = -world y；地面 1 张全图 Canvas（0.5px/世界单位），道具/角色按 y 排序（`renderOrder`），支持前景层、阴影、发光、贴花、特效池、动态灯。
+- 夜/暗：全屏 Shader 叠加层（`darkness`、`visibility`、玩家手电锥、最多 14 盏近邻灯、安全屋灯）；`powerOut` 时静态地图灯熄灭，仅升级安全屋灯保留；静态灯 bloom 按黑暗度门控（白天不洗白角色/道具）。
+- 天气/受击/危险/闪屏：CSS `v2-stage / v2-weather / v2-vignette / v2-flash` 程序化雨、风暴、暗角；闪光弹屏幕闪白；Boss 相机拉远并朝霸王龙构图（`camX/camY` + 平滑 zoom）。
+- 交互坐标：`screenToWorld`（鼠标瞄准）、`worldToScreen`（标记/QA/命中辅助）、`getViewMetrics`（绘制体命中盒）。
 
-- 角色专属节点每章 1 个，共 3 个；完成 3/3 → 圆满结局「黎明」，缺任一 → 遗憾结局「幸存者」。
-- 「四线并行、你选一人」：未选中的三人不实际登场，只在无线电与结局中被提及；默认存活并各自完成自己的事。漏做节点不会导致他人死亡。
-- 固定机制：玩家 100 血；恐龙单次伤害 15–35；检查点回满血；倒地后从最近检查点无限重试；每章 2–3 个自动检查点；每章 3 份园区档案（共 9 份，不影响结局）；医疗包少量分布。
-- 结局判定：2 档 × 4 人专属尾声 = 8 张结局卡，共用主线撤离演出。unlocked 记录写入 meta。
+### 2.3 `src/v2/game/economy.ts` / `progression.ts`（纯函数系统）
+- **economy（~74KB）**：`createRun`、武器/弹匣/换弹/切枪/grantWeapon、弹药/物品/材料/资源、`applyPickup`、制作（工作台/蓝图/折扣/上限/应急针/Malcolm 被动）、升级（成本/部件/折扣/校验/应用/派生）、任务奖励、补给、`endingTier`、`restEffect/applyRest`、全部基地效果 getter、`syncDerived`。
+- **progression（~43KB）**：侧任务 offer/accept/decline/recordEvent/完成奖励/章节末失败/错过/NPC 营救、动态事件安全调度（pick/start/finish/expire/campAttack）、阶段/等待（`waitOptionsFor`、`canWaitTo`）、`dinoSlowAt` 等。
+- 191 个单测（economy 120 + progression 71）；API 说明：`artifacts/v2-systems/API.md`。
 
-## 4. 三章流程
+### 2.4 `src/v2/world/**`
+- 三张地图：Ch1 5000×2800（雨林/围栏/护林站/维护站/观察哨）、Ch2 4800×2700（游客中心室内外）、Ch3 5000×2800（诱饵站/乱斗场/码头/岸线）。
+- 数据：props 共 1157、obstacles 390、interactables 78、caches 120、safehouses 6、NPC 4、spawns 33、nests 6、anchors 177、hideZones 66、lights 62。
+- 校验：`validateMap` + 104 个 `maps.test.ts`（必选 ID、BFS 可达、重叠/间距、武器/弹药/材料、T-Rex 路线、barrel 安全距、确定性）；布局说明 `docs/v2/MAPS.md`。
 
-**开场**：1993 风暴夜，奈德里切断安保，围栏断电；哈蒙德在码头安全屋通过无线电求援，黎明前恢复系统并赶到码头。角色从各自位置出发，四线并行。
+### 2.5 `src/v2/content/**` + `public/voice-v2/**`
+- 219 条 SCRIPT（radio 107 / npc 88 / event 24）+ 33 条长文本（序章 1、章节卡 3、档案 9、节点 12、结局 8）= **252 条配音**；6 日志、24 事件、9 支线、4 NPC、8 结局 + 32 段 epilogue、12 声部。
+- 叙事正典/埋点见 `src/v2/content/NARRATIVE_V2.md`；配音工程见 `scripts/voice-v2/**`、`docs/v2/VOICE.md`。
+- 配音：Edge TTS 7.4.2（构建期），显式 key；运行时按 manifest 预载/播放、duck 音乐；`VOICE_PRELOAD` 分 prologue/ch1/ch2/ch3/endings/archives/shared；无外链。
 
-### 第一章「围栏之外」— 雨林与霸王龙围栏
-- 雨林入口 → 腕龙远景奇观 → 似鸡龙群奔逃（需进掩体/避开路径）→ 双脊龙伏击（可潜行绕开或击退）→ 围栏区断裂、霸王龙破栏追逐（不可击败，躲藏/掩体/冲刺到维护站）→ 维护站重启应急电力（简单合闸机关）→ 电栅栏逼退霸王龙 → 通往游客中心的门打开。
-- 关键道具/地点：三角龙侧路（萨特勒节点）、围栏区踪迹（格兰特节点）、维护站安保柜（马尔科姆/穆尔多节点）、3 份档案。
-- 主要恐龙：腕龙、似鸡龙、双脊龙、霸王龙、三角龙。潜行场地：草丛/掩体。
+### 2.6 `src/v2/art/**`
+- `creatures.ts`：6 恐龙（各 22 帧）+ 4 英雄（13 动作帧 + 6 武器 aim + 肖像）+ 4 NPC（10 帧 + 肖像）= 252 帧；全部右向、脚底锚点 (0.5, 0.9)。
+- `world.ts`：84 个道具 + 3 张 0.5px/单位全图地面（按 `MAPS` 动态对齐 forest/fence/vc-wall，硬编码路径/房间材质与最终地图对齐）。
+- `screens.ts`：8 张 1600×900 主视觉（title/select/prologue/chapters×3/map/emblem）+ 48 个 128×128 图标。
+- `endings.ts`：8 张 1600×900 结局卡（4 角色 × dawn/survivor）。
+- `index.ts`：`loadArtBundle()` → 数据 URL（72 张）给 UI；渲染器直接用 Canvas 作为 `CanvasTexture`。
 
-### 第二章「厨房里的猎手」— 游客中心
-- 大厅 → 厨房（迅猛龙潜行/遭遇；格兰特可在储藏室救出蒂姆与莱克斯；穆尔多可用陷阱制服迅猛龙）→ 医疗室（萨特勒节点）→ 安保室（马尔科姆/穆尔多节点）→ 控制室（三路电闸按序合上 + 主终端；马尔科姆节点）→ 警报触发，迅猛龙围堵 → 冲出游客中心。恢复门禁与码头供电。
-- 关键地点：大厅、厨房、医疗室、安保室、控制室、3 份档案。潜行场地：柜台/帘幕阴影。
-- 主要恐龙：迅猛龙（2–3 只协同，可击退/麻醉/陷阱）。
+### 2.7 `src/v2/ui/**`
+- 完全独立于 v1 的写实暗调 DOM/CSS UI；`createV2UI(root, hooks): V2UI` 实现 `src/v2/ui/contract.ts`。
+- 屏幕：Title、Select、Prologue、Chapter Card、HUD（HP/体力/应急针/物品/手电/技能/武器/目标/指南针/无线电/交互/危险/Boss/事件/toasts/受击）、Touch 控件（左摇杆/右摇杆自动开火/9 键/暂停）、Dialogue（打字机、autoAdvanceAtMs、选择、立绘、跳过）、Pause（地图迷雾+标记、任务日志、图鉴/档案、背包、设置、操作说明）、Base（升级/制作/休息/等待/存档/补给）、Archive（朗读）、Ending（自动朗读/统计/附记/三按钮）、GameOver。
+- `startGame()`/`stopGame()` 由引擎/主程序控制；`getModal()` 驱动引擎/主程序暂停与输入；`setHud` 高频增量更新。
 
-### 第三章「恐龙乱斗」— 围栏区、诱饵站与码头
-- 黎明前穿过围栏区 → 抵达诱饵站（马尔科姆节点；穆尔多可在围栏区布陷阱）→ 启动电闸与诱饵，把霸王龙引向迅猛龙群 → 「恐龙乱斗」：脚本演出 + 2–3 个可操作节点（躲避、触发机关、冲向码头）；霸王龙与迅猛龙在泥水与电火花中互相撕咬 → 码头：格兰特确认孩子登船 / 萨特勒处理伤员并送船 → 登船撤离 → 黎明结局卡。
-- 关键地点：围栏区主路、诱饵站、码头/船、3 份档案。潜行场地：草丛/围栏阴影。
-- 主要恐龙：霸王龙、迅猛龙（3 只）。
+### 2.8 `src/v2/main.ts`（App）
+- 启动：`?reset=1` 清存档 → 加载 meta → `loadArtBundle`（加载画面）→ `createV2UI` → 标题；音频手势解锁；`?touch=1` 触控。
+- 流程：Title → Select（新局/继续、4 角色、生存/硬核）→ 序章 → 章节卡 → 游戏；章节完成 → 下一章卡（重置章节 flags/探索/事件、保留角色成长与收集）→ Ch3 登船 → 结局；死亡 → 失败结算；结局/失败 → 再玩/换角色/标题。
+- 存档：`jp_v2_run_<char>`（4 槽）+ `jp_v2_meta`；节点：章节开始、安全屋（进入/操作）、章节完成；死亡不回滚；硬核失败清槽；meta（结局/图鉴/设置）保留。
+- 配音路由：序章/章节卡/结局自动播放；档案/结局手动朗读；`setVoicePlaying` 同步按钮；toggle 持久化。
+- QA bridge：`window.__JP_DEBUG__`（见 `main.ts` installDebug）：`getState/startRun/teleport/interact/damageDino/spawnDino/setPhase/completeMain/openSafehouse/baseAction/grant*/acceptQuest/completeQuest/triggerEvent/killPlayer/showEnding/showGameOver/gotoTitle/gotoSelect/pause/resume/setVoiceEnabled/audioDebug` 等。
 
-## 5. 恐龙阵容
+### 2.9 `src/audio/**`
+- 12 moods + silence（旧 7 + 新 day/night/safehouse/boss/dawn + title/select/jungle/chase/interior/climax/ending）与 56 SFX（旧 31 + 新 25）；全部 WebAudio 实时合成，无采样；`moodForContext` 映射见 `src/v2/audio/index.ts`。
+- 引擎按阶段/追猎/Boss/安全屋/结局切换音乐，按雨势切雨声，受击/低血心跳/危险音效；语音到时 duck 音乐。
 
-| 物种 | 类型 | 行为与职责 |
-| --- | --- | --- |
-| 霸王龙 | 敌对 / 不可击败 | 第一章破栏追逐、第三章终局乱斗；只能躲避、诱导、借电栅栏/诱饵逼退；直接攻击无法造成有效伤害 |
-| 迅猛龙 | 敌对 / 可击退 | 第二、三章主敌；2–3 只协同、潜行包抄；受到足够硬直/伤害后被击退；可被麻醉、陷阱、诱饵控制 |
-| 双脊龙 | 敌对 / 可击退 | 第一章伏击；远程毒液喷吐（中毒持续伤害/减速）；可潜行绕开或击退 |
-| 腕龙 | 奇观 / 非敌对 | 开场远景与第二章开场剪影；不参与战斗 |
-| 似鸡龙 | 环境事件 / 非敌对 | 第一章受惊群奔，冲撞危险；需进入掩体或离开路径 |
-| 三角龙 | 支线 / 非敌对 | 第一章侧路生病个体；萨特勒可安抚并取得抗毒血清；其他角色可围观/提示 |
+## 3. 数据流（一局）
 
-所有恐龙不会死亡，被击退/麻醉/引开后退出当前遭遇（或进入冷却/退场状态）；T-Rex 只可被环境或终局剧情驱赶。
+```
+Select → Eco.createRun(character, difficulty)
+  → App 保存 run（章节开始）
+  → GameEngine.start() → buildWorld(caches/NPC/safehouse/dinos) → radio intro → rAF loop
+  → 玩家行动 → economy/progression 纯函数修改 run → 引擎事件 → HUD / 渲染 / 音效
+  → 安全屋：Eco.applyRest / applyResupply / craft / applyUpgrade → host.saveRun('safehouse')
+  → 章节末：Prog.resolveChapterEnd → 无线电尾声 → host.onChapterComplete
+       → App 重置到下一章 → saveRun('chapter') → 章节卡 → 新引擎
+  → Ch3 登船：host.onEnding → Eco.endingTier(run) → EndingModel → meta.endings + 清槽
+  → 0 应急针/硬核死亡：handleDeath → host.onRunFailed → clearRun → GameOverModel
+```
 
-## 6. 系统与体验
+## 4. 验证策略
 
-- **HUD**：左上角色与生命条、技能冷却/闪避状态、当前目标与专属支线提示、屏幕方向指引、可交互提示、隐蔽/危险状态、无线电字幕、暂停按钮；无小地图、无背包。
-- **暂停**：继续、重开本章、返回标题、操作说明、音量/静音、**配音开关**、已收集档案列表；档案阅读器可「朗读档案 / 停止」。
-- **教学**：第一章用情境提示逐步教学；无独立教程关。
-- **过场**：关键场面用游戏内镜头演出；章节转场/结局用原创插画卡 + 字幕；序章与章节卡自动朗读（点击/Space/继续即切入下一屏并截断语音）；过场对白逐句语音 + 自动推进（点击/Space 可跳到下一句并截断当前语音，「跳过」结束整段）。
-- **失败**：HP 归零 → 淡出 → 最近检查点重试（无限）；已收集档案与已完成专属节点不回退。
-- **存档**：localStorage 按角色 4 槽位存 `RunSave`；章节/检查点自动保存；标题页可继续；meta 记录每角色已解锁结局与设置；`?reset=1` 可清空（QA 用）。
-- **收集**：9 份「园区档案」，暂停页查看；补完公园与奈德里破坏经过；不影响结局与数值。
-- **角色选择**：4 张卡片展示肖像、定位、难度、技能摘要、专属目标、存档状态与已解锁结局；有存档可继续或重新开始。
+- **单元/模拟**（`pnpm test`，399 个）：economy/progression/content/maps/audio + `tests/v2/engine.sim.test.ts`（无头驱动真实引擎：主线三章、T-Rex 追猎/绕围栏/击杀、支线 9 条、基地制作/升级/休息/等待/补给、动态事件、电围栏、结局档位、死亡复活/硬核失败）+ `maps.check.test.ts`。
+- **浏览器 E2E**（`tests/v2/**`，ego-browser）：真实键鼠 Grant 三章、真实触控 Sattler、暂停/基地/档案/结局/配音/触屏尺寸/无外网/无 404/无 console 错误；截图 `docs/screenshots/v2-*.png`；报告 `docs/qa/V2_REPORT.md`。
+- **构建冒烟**：`build:v2` → 4174；最终 `build` → 4173（LAN）。
+- **证据**：`artifacts/v2-*/**`（美术/UI/音频/配音/QA 预览与报告）。
 
-## 7. 美术与音频
+## 5. 已知限制（如实）
 
-- **美术**：限定色板的剪纸 / 丝网印刷电影海报风；琥珀暖光 vs 风暴冷青；纸张颗粒与粗轮廓；全部由 SVG / Canvas 程序化绘制。共享 tokens 在 `src/art/tokens.ts`。
-- **场景美术**：`src/art/world.ts`（运行时角色、恐龙、道具、地面、FX）；`src/art/screens.ts`（标题背景、字标、4 张肖像、序章 + 3 章插画、8 张结局卡、徽记/磁带图标/favicon）。
-- **音频**：`src/audio/index.ts`，音乐/雨声/全部 SFX 为 WebAudio 实时合成；原创主题旋律（非电影旋律）、雨/丛林/室内/追逐/终局/结局氛围；首次点按解锁。**配音**为构建期生成并本地打包的 MP3（`public/voice/**`），运行时由同一 WebAudio 引擎播放，详见 §7.1。
-- **Three.js 渲染**：正交相机 2.5D 俯视；分层视差、深度排序、暖光/警报光、体积雾、雨、阴影、镜头震动、转场淡入淡出。
-
-
-### 7.1 普通话配音（2026-12-19 追加定稿）
-
-- **范围（完整叙事配音，105 条）**：RADIO 34 组 / 72 句（含过场对白与 HUD 无线电）、12 条专属节点完成反馈、序章（标题 + 4 段）、3 张章节卡（章节号 + 标题 + 短句）、8 篇结局（标题 + 引语 + 3 段正文）、9 份档案（标题 + 来源 + 正文，档案为点播朗读）。
-- **来源与合规**：台词原创；语音由 **Microsoft Edge TTS（zh-CN / zh-TW 神经声线）在构建期生成**，MP3 随游戏打包；运行时不访问任何第三方、不联网；不包含电影原声、不模仿电影演员声线；README/制作信息注明「AI 合成配音」并保留同人非商业声明。生成脚本 `scripts/voice/**` 可复跑（重新生成需联网安装 `edge-tts`；游玩无需网络）。
-- **声线（试听第一轮全部 A 通过）**：
-  | 声部 | 声线 | 语速 / 音高 | 用途 |
-  | --- | --- | --- | --- |
-  | 哈蒙德 | zh-CN-YunyangNeural | -8% / -6Hz | 无线电、过场 |
-  | 格兰特 | zh-CN-YunxiNeural | -4% / -3Hz | 无线电、过场、节点、Grant 结局 |
-  | 萨特勒 | zh-CN-XiaoyiNeural | -5% / -1Hz | 无线电、过场、节点、Sattler 结局 |
-  | 穆尔多 | zh-TW-YunJheNeural | -10% / -8Hz | 无线电、过场、节点、Muldoon 结局 |
-  | 马尔科姆 | zh-CN-YunjianNeural | +2% / +0Hz | 无线电、过场、节点、Malcolm 结局 |
-  | 电台 | zh-TW-HsiaoChenNeural | +3% / +0Hz | 气象/码头电台广播 |
-  | 系统广播 | zh-CN-YunxiaNeural | -2% / -4Hz | 安保/园区系统广播 |
-  | 旁白 | zh-CN-XiaoxiaoNeural | -7% / -2Hz | 序章、章节卡、档案 |
-- **处理与混音**：无线电/过场/节点语音走轻无线电滤镜（highpass 180Hz → peaking 1700Hz +4.5dB → lowpass 3300Hz → tanh 软削波）；旁白/结局/档案为干净叙事声；播放语音时音乐自动压低约 5–6dB；语音经主音量/静音；暂停/死亡/退出/切章/Skip 立即停声并恢复音乐音量；默认可在标题页与暂停页关闭「配音」（`meta.voice` 持久化），关闭后不加载/不播放、回退原纯文本节奏。
-- **节奏与交互**：
-  - HUD 无线电：字幕停留 = max(原公式, 语音时长 + 0.4s)，队列顺序播放；暂停时停声，恢复时续播当前句。
-  - 过场对白：逐句语音；每句显示完成后按 `语音时长 + 0.6s − 打字机时长` 自动切下一句；点击/Space/Enter 先补全当前句，再点击立即切到下一句并截断当前语音；「跳过」结束整段；语音关闭/缺失/加载失败时回退原手动节奏。
-  - 序章/章节卡：出现即自动朗读；不自动翻页；点击/Space/继续立即切入下一屏并截断。
-  - 结局页：进入即自动朗读（所选角色本人声线；标题 + 引语 + 3 段正文）；标题区有「朗读 / 停止」按钮；底栏动作立即停声；不自动跳转、不阻塞滚动。
-  - 档案：阅读器内「朗读档案 / 停止」按钮（旁白；标题 + 来源 + 正文）；默认不自动播；切换/关闭/离开暂停即停。
-- **资产与清单**：`public/voice/{radio,nodes,narrative}/**`（105 条 MP3，8,926,992 B ≈ 8.93 MB / 8.51 MiB；总时长 1,487,832 ms ≈ 24 分 48 秒；最长 Muldoon 黎明结局 62.3 s）；`src/audio/voice-manifest.ts` 由 `scripts/voice/build-manifest.mjs` 生成（key、文件、时长、分组、预载、声线表），并输出 `public/voice/manifest.json`。RADIO/节点按 `speechVoiceKey(speaker, text) = 'speech:' + fnv1aHash(`${speaker.length}:${speaker}${text}`)` 匹配（长度前缀避免拼接歧义）；序章/章节卡/档案/结局用显式 key（`prologue`、`chapter:N`、`archive:<id>`、`ending:<char>:<tier>`）。生成/校验：`./scripts/voice/run-all.sh`（`--force` 全量重录）；`validate.mjs` 34 项审计（含 105 条解码非静音/时长一致）。
-- **朗读归一化**：字幕/剧情原文不变；仅 TTS 文本将 `N·奈德里`→`奈德里`、`J.H.`→`J H`、`R.`→`R`；其余数字与标点保留。
-- **播放接入**：`src/audio/voice.ts` 的 `VoiceController` 与音乐/SFX 共用 AudioContext 与 master；预载/缓存/取消 pending（generation token）；音乐压低 0.48×（0.68→0.3264）；`AudioEngine` 新增 `preloadVoice/playVoice/stopVoice/setVoiceEnabled/...` 与 `setVoiceListener`；`getState().audio` 与 `audioDebug()` 暴露配音状态，供 QA 验证。
-- **未覆盖**：战斗短呼号、选角台词、标题播报、英文声轨不配音；无真人演员录音（AI 合成）；真实 iOS/Android 与听感评审仍属未验证项。
-
-## 8. 工程与协作
-
-- 技术栈：Vite 7 + TypeScript 5.9 + Three.js 0.187；Vitest 单元测试。npm 镜像 `https://registry.npmmirror.com`（已写 `.npmrc`）。
-- 命令：`pnpm dev`（127.0.0.1:5173）、`pnpm build`、`pnpm preview`（127.0.0.1:4173）、`pnpm test`、`pnpm typecheck`；配音生成/校验脚本见 `scripts/voice/README.md`（构建期工具，不参与运行时）。
-- 文件所有权：
-  - 主程（lead）：`src/main.ts`、`src/game/**`、`index.html`、`src/ui/contract.ts`、配置与 README。
-  - 世界美术：`src/art/world.ts`、`src/art/world/**`。
-  - 屏幕美术：`src/art/screens.ts`、`src/art/screens/**`。
-  - 音频：`src/audio/**`（含 voice 播放）；配音资产/清单：`scripts/voice/**`、`public/voice/**`、`src/audio/voice-manifest.ts`。
-  - 文本：`src/content/**`。
-  - UI：`src/ui/index.ts`、`src/ui/ui.css` 及 `src/ui/` 下自有模块（不改 `contract.ts`，如需扩展先告知 lead）。
-  - QA：`tests/e2e/**`、`docs/qa/**`。
-- 验收：4 名角色均可完整通关；3 章、6 恐龙、9 档案、8 结局、4 套技能、触控与键盘、失败重试、存档继续、音画与特效齐全；桌面 Chromium 与手机视口自动化验收；README 与本地预览。
+1. **美术风格**：全原创程序化 Canvas 2D 的“电影感写实插画”，不是照片/3D 渲染；人物面部/恐龙侧面为插画化 2D 精灵；T-Rex 以巨大体型+镜头拉远+灯光/雨/震屏营造压迫感；不复制电影演员肖像/Logo/镜头。
+2. **视角**：2.5D 俯视/斜俯视；命中盒为视觉体近似（T-Rex 半径 148 等），已加鼠标悬停吸附与正面/头部弱点，但极端角度仍以“面朝方向/正面”判断弱点。
+3. **时长**：全量配音实测 54 分 36 秒，超出早期 35–45 分钟软估算（252 条/19.65MB 仍在硬范围）；单次主线仍约 30–45 分钟，超出主要来自可回看的 9 档案/8 结局/12 节点。
+4. **性能**：美术画布内存约 190MB（生物 ≈128MB + 世界 ≈63MB）；首屏加载 1.5–3s（本机）；建议桌面 Chrome/Safari/Edge 与近 3 年手机；低端机未做画质档/降采样切换（设计允许的 P2 优化未实施）。
+5. **听感**：音频/配音为自动化 RMS/峰值/频谱/解码审计，无真人听感评审；TTS 多音字/英文缩写依赖 Edge（已做 R./J.H. 归一化）。
+6. **QA 环境**：自动化在 macOS Chromium 1440×900 与 844×390 模拟触控完成；未在真机 iOS/Safari/Firefox 上人工长时试玩。
+7. **v1.1**：旧源码与旧构建证据保留在 tag `v1.1-classic`；v2 不复用旧内容/美术/配音；旧 `tests/e2e/**` 未迁移为 v2（新增 `tests/v2/**`）。

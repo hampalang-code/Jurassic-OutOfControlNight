@@ -6,17 +6,14 @@
  */
 import type { MusicMood, MoodId, SfxName } from './types';
 
-export const MUSIC_MOODS: readonly MusicMood[] = [
-  'silence',
-  'title',
-  'select',
-  'jungle',
-  'chase',
-  'interior',
-  'climax',
-  'ending',
-];
-
+/**
+ * v1.1 moods first (stable order), then the v2.0 realistic survival moods:
+ *   day       overcast tropical adventure / tense wonder
+ *   night     dark stormy survival dread
+ *   safehouse warm intimate respite (amber)
+ *   boss      huge T-Rex pursuit, escalating
+ *   dawn      release / relief, resolved major motif, bittersweet
+ */
 export const MOOD_IDS: readonly MoodId[] = [
   'title',
   'select',
@@ -25,7 +22,14 @@ export const MOOD_IDS: readonly MoodId[] = [
   'interior',
   'climax',
   'ending',
+  'day',
+  'night',
+  'safehouse',
+  'boss',
+  'dawn',
 ];
+
+export const MUSIC_MOODS: readonly MusicMood[] = ['silence', ...MOOD_IDS];
 
 /* ------------------------------------------------------------------ */
 /* Original theme: the "Nightfall" motif                              */
@@ -107,6 +111,9 @@ export const CHORDS: Record<string, ChordDef> = {
   D: { bass: 38, pad: [50, 54, 57], label: 'D' },
   G: { bass: 43, pad: [43, 47, 50], label: 'G' },
   Bm: { bass: 47, pad: [47, 50, 54], label: 'Bm' },
+  // v2.0 additions: ii in D major (safehouse / dawn), bII in D minor (boss).
+  Em: { bass: 40, pad: [52, 55, 59], label: 'Em' },
+  Eb: { bass: 39, pad: [51, 55, 58], label: 'Eb' },
 };
 
 export const BEATS_PER_BAR = 4;
@@ -225,6 +232,72 @@ export const MOOD_SPECS: Record<MoodId, MoodSpec> = {
     fadeOut: 2.2,
     trim: 0.98,
   },
+  /* ------------------------- v2.0 moods ------------------------- */
+  day: {
+    id: 'day',
+    label: '白昼 · 过云雨林',
+    description: '104 BPM · D 小调：长笛与马林巴主题、轻手鼓/沙锤/木鱼、空气感高垫与暖低音，过云雨林里的探险与隐忧。',
+    bpm: 104,
+    bars: 8,
+    tonic: 74,
+    motif: MOTIF_MINOR,
+    chords: ['Dm', 'G', 'Bb', 'C', 'Dm', 'F', 'Gm', 'A'],
+    fadeIn: 2.0,
+    fadeOut: 1.8,
+    trim: 0.94,
+  },
+  night: {
+    id: 'night',
+    label: '长夜 · 风暴求生',
+    description: '66 BPM · D 小调：低鸣暗流、远雷般脉冲、稀疏钟琴与低圆号主题，风暴长夜的生存恐惧。',
+    bpm: 66,
+    bars: 8,
+    tonic: 62,
+    motif: MOTIF_MINOR,
+    chords: ['Dm', 'Dm', 'Bb', 'Gm', 'Dm', 'Bb', 'Em', 'A'],
+    fadeIn: 2.4,
+    fadeOut: 2.2,
+    trim: 0.94,
+  },
+  safehouse: {
+    id: 'safehouse',
+    label: '安全屋 · 琥珀暖光',
+    description: '78 BPM · D 大调：指弹吉他、电钢琴与暖垫、轻刷鼓与沙锤，琥珀色灯光下的亲密喘息；大调主题温柔陈述。',
+    bpm: 78,
+    bars: 8,
+    tonic: 62,
+    motif: MOTIF_MAJOR,
+    chords: ['D', 'Bm', 'Em', 'A', 'D', 'G', 'Bm', 'A'],
+    fadeIn: 1.8,
+    fadeOut: 1.6,
+    trim: 0.92,
+  },
+  boss: {
+    id: 'boss',
+    label: '霸王龙 · 猎场狂奔',
+    description: '156 BPM · D 小调（降 II 级压迫）：重低音太鼓/战鼓、低弦、铜管感合成渐强与主题碎片，层层升级的霸王龙追猎。',
+    bpm: 156,
+    bars: 8,
+    tonic: 62,
+    motif: MOTIF_MINOR,
+    chords: ['Dm', 'Dm', 'Eb', 'Dm', 'Dm', 'Bb', 'Eb', 'A'],
+    fadeIn: 1.0,
+    fadeOut: 0.9,
+    trim: 0.92,
+  },
+  dawn: {
+    id: 'dawn',
+    label: '破晓 · 释然',
+    description: '70 BPM · D 大调：暖弦与晨光高垫、圆号/长笛大调主题、钢琴琶音与晨钟、合唱“呜”声，释然中带着不舍。',
+    bpm: 70,
+    bars: 8,
+    tonic: 62,
+    motif: MOTIF_MAJOR,
+    chords: ['D', 'A', 'Bm', 'G', 'D', 'Em', 'A', 'D'],
+    fadeIn: 2.4,
+    fadeOut: 2.2,
+    trim: 0.96,
+  },
 };
 
 /** Total 16th-note steps in one loop of a mood. */
@@ -241,6 +314,7 @@ export function moodStepSeconds(spec: MoodSpec): number {
 /* SFX inventory, throttle policy and mix trims                       */
 /* ------------------------------------------------------------------ */
 
+/** v1 soundscape first (31, stable order), then the 25 v2.0 additions. */
 export const SFX_NAMES: readonly SfxName[] = [
   'ui_click',
   'ui_back',
@@ -273,7 +347,38 @@ export const SFX_NAMES: readonly SfxName[] = [
   'fail',
   'personal_done',
   'heartbeat',
+  // v2.0 realistic-leaning additions (25)
+  'gun_pistol',
+  'gun_shotgun',
+  'gun_rifle',
+  'gun_tranq',
+  'gun_flare',
+  'reload',
+  'dry_fire',
+  'shell_drop',
+  'hit_flesh',
+  'dino_hurt',
+  'dino_death',
+  'dino_limp',
+  'body_fall',
+  'explosion',
+  'pickup_weapon',
+  'pickup_ammo',
+  'pickup_item',
+  'craft',
+  'upgrade',
+  'save',
+  'quest',
+  'event_alert',
+  'supply_drop',
+  'splinter',
+  'wood_break',
 ];
+
+/** Total number of SFX builders / policies (56 in v2.0). */
+export const SFX_COUNT = SFX_NAMES.length;
+/** Total number of playable music moods, excluding silence (12 in v2.0). */
+export const MOOD_COUNT = MOOD_IDS.length;
 
 export interface SfxPolicy {
   /** Minimum wall-clock gap between accepted plays of the same sound. */
@@ -318,6 +423,32 @@ export const SFX_POLICY: Record<SfxName, SfxPolicy> = {
   fail: { cooldownMs: 900, durationMs: 2300, maxConcurrent: 1, gain: 0.95 },
   personal_done: { cooldownMs: 850, durationMs: 2000, maxConcurrent: 2, gain: 0.95 },
   heartbeat: { cooldownMs: 450, durationMs: 800, maxConcurrent: 2, gain: 0.95 },
+  /* ------------------------- v2.0 additions ------------------------- */
+  gun_pistol: { cooldownMs: 70, durationMs: 480, maxConcurrent: 4, gain: 1.0 },
+  gun_shotgun: { cooldownMs: 140, durationMs: 1100, maxConcurrent: 2, gain: 1.05 },
+  gun_rifle: { cooldownMs: 130, durationMs: 1000, maxConcurrent: 3, gain: 1.05 },
+  gun_tranq: { cooldownMs: 110, durationMs: 420, maxConcurrent: 3, gain: 0.9 },
+  gun_flare: { cooldownMs: 160, durationMs: 900, maxConcurrent: 3, gain: 0.95 },
+  reload: { cooldownMs: 260, durationMs: 900, maxConcurrent: 2, gain: 0.9 },
+  dry_fire: { cooldownMs: 110, durationMs: 180, maxConcurrent: 3, gain: 0.8 },
+  shell_drop: { cooldownMs: 80, durationMs: 420, maxConcurrent: 4, gain: 0.85 },
+  hit_flesh: { cooldownMs: 40, durationMs: 280, maxConcurrent: 5, gain: 0.95 },
+  dino_hurt: { cooldownMs: 140, durationMs: 800, maxConcurrent: 3, gain: 0.95 },
+  dino_death: { cooldownMs: 650, durationMs: 1900, maxConcurrent: 2, gain: 1.0 },
+  dino_limp: { cooldownMs: 380, durationMs: 800, maxConcurrent: 3, gain: 0.95 },
+  body_fall: { cooldownMs: 160, durationMs: 620, maxConcurrent: 3, gain: 0.9 },
+  explosion: { cooldownMs: 420, durationMs: 2100, maxConcurrent: 2, gain: 1.0 },
+  pickup_weapon: { cooldownMs: 120, durationMs: 650, maxConcurrent: 3, gain: 0.95 },
+  pickup_ammo: { cooldownMs: 70, durationMs: 440, maxConcurrent: 4, gain: 0.95 },
+  pickup_item: { cooldownMs: 65, durationMs: 420, maxConcurrent: 4, gain: 0.95 },
+  craft: { cooldownMs: 240, durationMs: 1150, maxConcurrent: 2, gain: 0.9 },
+  upgrade: { cooldownMs: 500, durationMs: 1400, maxConcurrent: 2, gain: 0.95 },
+  save: { cooldownMs: 350, durationMs: 900, maxConcurrent: 2, gain: 0.9 },
+  quest: { cooldownMs: 450, durationMs: 1100, maxConcurrent: 2, gain: 0.95 },
+  event_alert: { cooldownMs: 700, durationMs: 1100, maxConcurrent: 2, gain: 0.9 },
+  supply_drop: { cooldownMs: 800, durationMs: 1900, maxConcurrent: 2, gain: 1.0 },
+  splinter: { cooldownMs: 60, durationMs: 400, maxConcurrent: 5, gain: 0.95 },
+  wood_break: { cooldownMs: 130, durationMs: 800, maxConcurrent: 4, gain: 0.95 },
 };
 
 /** Hard ceiling on simultaneous SFX instances across all sounds. */
@@ -355,6 +486,32 @@ export const SFX_LABELS: Record<SfxName, string> = {
   fail: '失败',
   personal_done: '专属节点完成',
   heartbeat: '心跳',
+  /* ------------------------- v2.0 additions ------------------------- */
+  gun_pistol: '手枪射击',
+  gun_shotgun: '霰弹枪射击',
+  gun_rifle: '步枪射击',
+  gun_tranq: '麻醉枪发射',
+  gun_flare: '信号枪发射',
+  reload: '换弹',
+  dry_fire: '空仓击锤',
+  shell_drop: '弹壳落地',
+  hit_flesh: '命中肉体',
+  dino_hurt: '恐龙受伤',
+  dino_death: '恐龙死亡',
+  dino_limp: '恐龙跛行',
+  body_fall: '倒地',
+  explosion: '爆炸',
+  pickup_weapon: '拾取武器',
+  pickup_ammo: '拾取弹药',
+  pickup_item: '拾取物品',
+  craft: '制作',
+  upgrade: '基地升级',
+  save: '存档',
+  quest: '任务完成',
+  event_alert: '事件警报',
+  supply_drop: '空投补给',
+  splinter: '灌木/木屑碎裂',
+  wood_break: '木质障碍断裂',
 };
 
 export const SFX_NOTES: Partial<Record<SfxName, string>> = {
@@ -370,6 +527,32 @@ export const SFX_NOTES: Partial<Record<SfxName, string>> = {
   trap: '陷阱触发：重夹合拢 + 链条抖动 + 金属余振。',
   fail: '失败：主题动机下行小调变奏 + 低鼓。',
   personal_done: '专属节点完成：主题动机大调上行 + 晨钟 + 暖垫。',
+  /* v2.0 realistic-leaning effects */
+  gun_pistol: '手枪：极短高频爆裂 + 低频枪身冲击 + 约 0.35s 尾音；冷却 70ms，适配 0.32s 射速。',
+  gun_shotgun: '霰弹枪：低频轰响 + 5 发弹丸错位噪声（约 8–20ms 间隔）+ 长尾音 + 约 0.35s 处泵动上膛；冷却 140ms。',
+  gun_rifle: '步枪：超声速尖锐爆裂 + 低频冲击 + 两次延迟回响（山/围栏反射）；冷却 130ms。',
+  gun_tranq: '麻醉枪：气动“噗”声 + 短促气阀泄压 + 尾部机械轻响，低侵略性。',
+  gun_flare: '信号枪：发射“嘭”声 + 上扬/下坠哨音 + 燃烧嘶声拖尾。',
+  reload: '换弹：弹匣释放、抽出、插入、拉栓四段机械声（约 0.8s）；冷却 260ms。',
+  dry_fire: '空仓：击锤空响 + 弹簧轻颤。',
+  shell_drop: '弹壳落地：两到三声高频黄铜叮当，随机错位与声像。',
+  hit_flesh: '命中肉体：低频闷响 + 带通噪声湿击 + 短促组织感摩擦。',
+  dino_hurt: '恐龙受伤：短促痛吼（下滑锯齿 + 共振峰 + 喘息噪声）。',
+  dino_death: '恐龙死亡：下滑长嘶吼 + 失力喘息 + 沉重倒地闷响，约 1.7s。',
+  dino_limp: '恐龙跛行：不均拖步 + 低哑呜咽 + 擦地声。',
+  body_fall: '倒地：沉重身体落地 + 衣物/泥水摩擦 + 装备轻响。',
+  explosion: '爆炸：低频冲击波 + 宽带噪声爆裂 + 碎片二次爆点 + 长尾隆隆，约 1.9s。',
+  pickup_weapon: '拾取武器：金属上膛/滑动 + 上行确认音。',
+  pickup_ammo: '拾取弹药：弹药盒/黄铜碰撞 + 轻确认音。',
+  pickup_item: '拾取物品：柔和上行短音 + 细小闪光。',
+  craft: '制作：工具敲击 + 棘轮 + 完成提示音。',
+  upgrade: '基地升级：机械锁止 + 大调上行琶音 + 暖垫扩散。',
+  save: '存档：双音确认 + 暖垫，安静不打断氛围。',
+  quest: '任务完成：主题动机大调三音上行 + 钟声。',
+  event_alert: '事件警报：三连双音警报 + 无线电噪底，紧张但不过分刺耳。',
+  supply_drop: '空投补给：由远及近的引擎/伞降风声 + 箱体落地 + 信标提示。',
+  splinter: '灌木/木屑碎裂：高频干脆断裂 + 碎屑散落。',
+  wood_break: '木质障碍断裂：主断裂 + 连续木纤维崩裂 + 碎块落地。',
 };
 
 /* ------------------------------------------------------------------ */

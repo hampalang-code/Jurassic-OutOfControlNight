@@ -26,6 +26,6 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
+    include: ['src/v2/**/*.test.ts', 'tests/v2/**/*.test.ts', 'src/audio/**/*.test.ts'],
   },
 });

@@ -14,11 +14,18 @@ export type MusicMood =
   | 'chase'
   | 'interior'
   | 'climax'
-  | 'ending';
+  | 'ending'
+  // v2.0 realistic survival moods (all original, built on the same motif):
+  | 'day'
+  | 'night'
+  | 'safehouse'
+  | 'boss'
+  | 'dawn';
 
 export type MoodId = Exclude<MusicMood, 'silence'>;
 
 export type SfxName =
+  // v1 soundscape (31, unchanged names/semantics)
   | 'ui_click'
   | 'ui_back'
   | 'ui_confirm'
@@ -49,7 +56,33 @@ export type SfxName =
   | 'boat'
   | 'fail'
   | 'personal_done'
-  | 'heartbeat';
+  | 'heartbeat'
+  // v2.0 realistic-leaning additions (25)
+  | 'gun_pistol'
+  | 'gun_shotgun'
+  | 'gun_rifle'
+  | 'gun_tranq'
+  | 'gun_flare'
+  | 'reload'
+  | 'dry_fire'
+  | 'shell_drop'
+  | 'hit_flesh'
+  | 'dino_hurt'
+  | 'dino_death'
+  | 'dino_limp'
+  | 'body_fall'
+  | 'explosion'
+  | 'pickup_weapon'
+  | 'pickup_ammo'
+  | 'pickup_item'
+  | 'craft'
+  | 'upgrade'
+  | 'save'
+  | 'quest'
+  | 'event_alert'
+  | 'supply_drop'
+  | 'splinter'
+  | 'wood_break';
 
 export interface SfxOptions {
   /** Linear gain multiplier, clamped to 0..1.5. Defaults to 1. */

@@ -1,15 +1,19 @@
 {
   "name": "jurassic-park-nightfall",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
-  "description": "侏罗纪公园：失控之夜 — 原创同人 2.5D 恐龙冒险游戏",
+  "description": "《侏罗纪公园：失控之夜》v2.0 写实生存重构——原创非商业同人 2.5D 恐龙生存冒险（Three.js + 原创程序化美术/音乐/配音）",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",
     "dev:local": "vite --host 127.0.0.1 --port 5173",
+    "dev:v2": "vite --host 0.0.0.0 --port 5175",
+    "qa:v2": "vite --config vite.integration.config.ts",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
     "preview:local": "vite preview --host 127.0.0.1 --port 4173",
+    "build:v2": "tsc --noEmit && vite build --outDir dist-v2 --emptyOutDir",
+    "preview:v2": "vite preview --host 0.0.0.0 --port 4174 --outDir dist-v2",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

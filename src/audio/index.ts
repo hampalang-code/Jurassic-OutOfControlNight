@@ -4,16 +4,21 @@
  * requests and no film music quotations.
  *
  * Public contract: createAudioEngine(): AudioEngine (see ./types.ts).
- * Implementation: ./engine.ts (orchestration), ./music.ts (7 moods built on
- * one original 5-note "Nightfall" motif), ./sfx.ts (31 effects), ./rain.ts
+ * Implementation: ./engine.ts (orchestration), ./music.ts (12 moods built on
+ * one original 5-note "Nightfall" motif), ./sfx.ts (56 effects), ./rain.ts
  * (storm bed), ./dsp.ts (synth primitives + voice lifecycle), ./core.ts
  * (pure songbook / policy / curves, unit tested in core.test.ts).
+ *
+ * v2.0 additions: moods `day`, `night`, `safehouse`, `boss`, `dawn` and 25
+ * realistic-leaning effects (guns, reload, impacts, creature hurt/death,
+ * explosion, pickups, crafting, base/save/quest, events, wood break).
+ * The original 7 moods and 31 SFX keep their names and behaviour.
  *
  * Integration notes for the game:
  *  - Call `engine.unlock()` inside the first user gesture (pointer/key/touch);
  *    the engine also listens for the first gesture itself. Calls made before
  *    unlock are remembered and applied once the context runs.
- *  - `setMusic('title' | 'select' | 'jungle' | 'chase' | 'interior' | 'climax' | 'ending')`
+ *  - `setMusic('title' | 'select' | 'jungle' | 'chase' | 'interior' | 'climax' | 'ending' | 'day' | 'night' | 'safehouse' | 'boss' | 'dawn')`
  *    crossfades; `setMusic('silence')` fades out. `setRain(0..1)` is
  *    independent of music.
  *  - `playSfx` is fire-and-forget and throttled per sound (cooldowns and
@@ -52,6 +57,7 @@ export type {
 
 export {
   CHORDS,
+  MOOD_COUNT,
   MOOD_IDS,
   MOOD_SPECS,
   MOTIF_LENGTHS,
@@ -59,8 +65,10 @@ export {
   MOTIF_MINOR,
   MOTIF_RHYTHM,
   MUSIC_MOODS,
+  SFX_COUNT,
   SFX_LABELS,
   SFX_NAMES,
+  SFX_NOTES,
   SFX_POLICY,
   motifNotes,
   rainMix,
