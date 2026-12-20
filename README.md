@@ -12,26 +12,32 @@
 
 ## 1. 立即开始
 
-### 1.1 本地预览（已构建产物）
+### 1.1 本地预览与局域网访问（已构建产物）
 
-当前交付包含构建产物 `dist/` 与本地预览地址：
+当前交付包含构建产物 `dist/` 与运行中的静态预览服务（绑定 `0.0.0.0:4173`，**支持局域网访问**）：
 
-- **本地预览**：<http://127.0.0.1:4173/>（由交付时启动的静态预览服务提供；若服务已停止，见下方命令重新启动）
+- **本机访问**：<http://127.0.0.1:4173/>
+- **局域网访问（同一 Wi-Fi / 内网）**：**<http://192.168.31.5:4173/>**（当前 en0 网卡 IP；手机、平板、其他电脑直接打开即可）
+- 当前状态：防火墙关闭；已验证 `192.168.31.5:4173` 返回 200，且通过该地址可正常加载标题、配音与 105 条语音资产（0 error / 0 4xx / 0 外网）。若局域网 IP 变化（DHCP），用 `ipconfig getifaddr en0` 查看新 IP，或关注 `pnpm preview` 启动时打印的 `Network:` 地址。
+- **安全提示**：预览服务无登录/鉴权，同一局域网内任何设备均可访问；仅用于可信内网演示，不要在公共 Wi-Fi 上长期开放。
 
-启动/重启预览：
+启动/重启预览（默认监听全部网卡，支持局域网）：
 
 ```bash
 cd /Users/adon/Documents/hampalang-code/恐龙乱斗
 ./scripts/pnpm preview
-# → http://127.0.0.1:4173/
+# 本机 → http://127.0.0.1:4173/   ｜ 局域网 → http://<本机IP>:4173/
+./scripts/pnpm preview:local   # 仅本机（127.0.0.1），需要隔离时使用
 ```
 
-开发模式（热更新）：
+开发模式（热更新，默认也监听全部网卡）：
 
 ```bash
-./scripts/pnpm dev
-# → http://127.0.0.1:5173/
+./scripts/pnpm dev          # 本机 :5173 + 局域网 http://<本机IP>:5173/
+./scripts/pnpm dev:local    # 仅本机 127.0.0.1:5173
 ```
+
+> **其他设备打不开时依次检查**：① 设备与本机在同一 Wi-Fi（非访客/隔离网络）；② 使用当前 `ipconfig getifaddr en0` 的 IP；③ macOS 防火墙是否放行 Node（本机当前防火墙关闭）；④ 路由器是否开启 AP 隔离/客户端隔离。
 
 > **为什么用 `./scripts/pnpm`？** 本机系统默认 Node 与预编译 Rollup 原生模块存在签名/Team ID 兼容问题；`scripts/pnpm` 已固定使用本机可用的 Node 22 运行时（`~/.local/share/mise/installs/node/22.23.5`），并配置 npmmirror 源。直接运行 `pnpm` 可能启动失败。脚本内容见 `scripts/pnpm`。
 
@@ -41,9 +47,9 @@ cd /Users/adon/Documents/hampalang-code/恐龙乱斗
 
 ```bash
 ./scripts/pnpm install      # 安装依赖（node_modules 已随交付存在，可省略）
-./scripts/pnpm dev          # 开发服务器 127.0.0.1:5173
+./scripts/pnpm dev          # 开发服务器（LAN，:5173；仅本机用 dev:local）
 ./scripts/pnpm build        # tsc --noEmit + vite build → dist/
-./scripts/pnpm preview      # 预览 dist/ → 127.0.0.1:4173
+./scripts/pnpm preview      # 预览 dist/（LAN，:4173；仅本机用 preview:local）
 ./scripts/pnpm test         # Vitest 单元测试（239 项，含配音清单/哈希/覆盖）
 ./scripts/pnpm typecheck    # TypeScript 严格检查
 ./scripts/verify.sh         # 一键执行 typecheck + test + 配音清单审计 + build
@@ -261,7 +267,7 @@ artifacts/                 各模块自检预览与 QA 证据（非运行时依�
 | 触控目标尺寸专项（暂停/结局按钮 ≥44px、命中层、可点击、无溢出） | **13 / 13 通过**（配音版最终复跑通过）；配音版新增 `title-voice-toggle`、`pause-voice-toggle`、`archive-read-voice`、`ending-voice` 的尺寸/命中/无溢出由 `voice.mjs`（132 项）与 UI 自检覆盖 |
 | 桌面纯键盘真实通关（Grant，配音版：真实移动、真实 E 交互、真实阶段触发与章节推进；长距离仅用 teleport 定位） | **22 / 22 通过**；3 章、0 倒地、0 debug fallback、真实节点 3/3、真实档案 9/9、真实主交互 12 次；96.2s；黎明结局、重玩/开局清空、解锁保留；音频 context running |
 | 手机触控真实通关（Sattler，844×390，配音版：真实摇杆/攻击/闪避/技能/交互按钮；长距离仅用 teleport 定位） | **45 / 45 通过**；3 章、0 倒地、0 debug fallback、真实节点 3/3、真实档案 9/9、真实主交互 12 次；86.5s；黎明结局「一个都不能少」；触控配音控件与自动推进正常 |
-| 静态构建预览（`http://127.0.0.1:4173/`，最终 `dist` + 配音） | **19 / 19 通过**（QA `preview-smoke`，4173 终构建 `index-CRxFkiCG.js`）；lead 终构建冒烟：标题/选角/序章语音/对白自动提示/结局语音/按钮正常，0 error、0 4xx、0 外网 |
+| 静态构建预览（`http://127.0.0.1:4173/` / LAN `http://192.168.31.5:4173/`，最终 `dist` + 配音） | **19 / 19 通过**（QA `preview-smoke`，4173 终构建 `index-CRxFkiCG.js`）；lead 终构建冒烟：标题/选角/序章语音/对白自动提示/结局语音/按钮正常，0 error、0 4xx、0 外网；**LAN 地址浏览器复验**：标题/配音开关/序章语音正常，0 error、0 4xx、0 外网 |
 
 ### 5.2 已验证范围与已知限制
 
