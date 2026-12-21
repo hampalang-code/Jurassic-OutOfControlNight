@@ -8,6 +8,8 @@
 
 > **仓库状态（2026-12-21）**：`main` = **已验收 v2.0** + **动作打磨首轮**（代码动效层，试玩版、未打 tag；4174 = `index-B7fFKg0k.js`）。**`tag v2.0`** = 已验收 v2.0（`index-CknsNvWg.js`，4173）；`tag v1.1-classic` = v1.1 经典版。动作第二轮（补帧 / UI 转场 / 音效）与 `v2.0.1` 待试玩反馈，详见 **[docs/v2/MOTION.md](docs/v2/MOTION.md)**。
 
+> **画风 Skill**：本作画风已抽成可复用 skill **`nightfall-art-style`**（落地页 / 应用 / 游戏三示例 + 零依赖 CSS/Canvas 工具箱）；入口 **[skills/nightfall-art-style/SKILL.md](skills/nightfall-art-style/SKILL.md)**，示例索引 **[examples/index.html](skills/nightfall-art-style/examples/index.html)**。本地已安装到 `~/.dsh/skills/nightfall-art-style`，可用 `/nightfall-art-style <需求>` 调用。
+
 ![标题画面](docs/screenshots/v2-01-title.png)
 
 > **16+ 写实生存惊悚提示**：本作包含枪击、爆炸、恐龙受伤与死亡演出、血迹/尸体与角色死亡（生存难度消耗应急针复活；硬核难度倒下即结束）。不含肢解、虐杀与折磨特写；孩子（蒂姆、莱克斯）与同伴不会死亡。
@@ -245,6 +247,28 @@ cd Jurassic-OutOfControlNight
 - **v1.1 经典版**（剪纸/丝网印刷风、16–25 分钟、105 条配音、单夜）保存在 git tag **`v1.1-classic`**（commit `fce21c9`）；旧源码路径 `src/{art,ui,game,content,audio}`、旧构建证据 `docs/screenshots/01-*.png`、`docs/qa/{PLAN,REPORT,VOICE_REPORT}.md`、`tests/e2e/**`、`public/voice/**` 仍在仓库/标签中，可对比/回退。
 - **v2.0** 是 greenfield 重写（`src/v2/**`、`public/voice-v2/**`、`scripts/voice-v2/**`、`tests/v2/**`），不复用旧美术/旧 UI/旧文本/旧配音；只保留 v1.1 的「4 角色 3 章 8 结局 9 档案 12 节点 6 日志」骨架与双端/全配音/同人边界。`index.html` 现在只入口 v2。
 - 旧 v1.1 文档保留：`docs/DESIGN-v1.1.md`、`docs/qa/{PLAN,REPORT,VOICE_REPORT}.md`；v2 文档：`docs/V2_DESIGN.md`（锁定设计）、`docs/DESIGN.md`（实现设计）、`docs/v2/MAPS.md`、`docs/v2/VOICE.md`、`docs/qa/V2_PLAN.md`、`docs/qa/V2_REPORT.md`。
+
+---
+
+## 8.5 画风 Skill：`nightfall-art-style`
+
+把 v2.0 的「雨夜电影感写实 · 野外档案」画风抽成了独立、可复用的 skill（不依赖游戏代码，也不复刻 Jurassic IP；示例主题为原创虚构的「北境观测站 BOREAL FIELD STATION」）：
+
+| 交付 | 位置 |
+|---|---|
+| Skill 入口（触发 / 12 条铁律 / API 速查 / 三类起手式） | [skills/nightfall-art-style/SKILL.md](skills/nightfall-art-style/SKILL.md) |
+| 零依赖设计系统（tokens + 40+ primitives） | [assets/nightfall.css](skills/nightfall-art-style/assets/nightfall.css) |
+| 零依赖 Canvas 美术工具箱（主视觉 / 地图 / 俯视地面 / 图表 / 雨 / 入场 / toast） | [assets/nightfall-kit.js](skills/nightfall-art-style/assets/nightfall-kit.js) |
+| 示例 A：北境观测站 · 落地页 | [examples/expedition-landing.html](skills/nightfall-art-style/examples/expedition-landing.html) |
+| 示例 B：北境现场指挥台 · 6 视图应用 | [examples/field-console.html](skills/nightfall-art-style/examples/field-console.html) |
+| 示例 C：守夜 · LAST LIGHT（60 秒可玩小游戏，键鼠+触控） | [examples/perimeter-night.html](skills/nightfall-art-style/examples/perimeter-night.html) |
+| 三张脸总览 / 截图 | [examples/index.html](skills/nightfall-art-style/examples/index.html) · [screenshots/](skills/nightfall-art-style/screenshots)（21 张） |
+| 画风文档 | [style-dna](skills/nightfall-art-style/references/style-dna.md) · [tokens](skills/nightfall-art-style/references/tokens.md) · [components](skills/nightfall-art-style/references/components.md) · [illustration](skills/nightfall-art-style/references/illustration.md) · [motion](skills/nightfall-art-style/references/motion.md) · [recipes](skills/nightfall-art-style/references/recipes.md) · [qa-checklist](skills/nightfall-art-style/references/qa-checklist.md) |
+| 自检记录（真实运行 / 已知限制） | [skills/nightfall-art-style/QA.md](skills/nightfall-art-style/QA.md) |
+
+- **触发**：`/nightfall-art-style 做一个……`，或直接说「用这个游戏的画风做页面 / 应用 / 游戏」；skill 描述也允许模型自动选用。
+- **安装**：已软链到 `~/.dsh/skills/nightfall-art-style`；换机器时在仓库根执行 `ln -s "$PWD/skills/nightfall-art-style" ~/.dsh/skills/nightfall-art-style` 即可（DSH skill 目录会显示）。
+- **自检**：1440×900 / 390×844 / 844×390 实拍 + 真实交互；落地页图表 tab 与登记对话框、指挥台 6 视图/重燃/搜索/导出、守夜 60s 自然通关（自动脚本）、胜/负/暂停/重开、触控拖动/聚焦/重燃均通过；控制台 0 error。未验证项见 QA.md §4（仅无头 Chromium、无真实音频、未做真人/低端机/屏幕阅读器审计等）。
 
 ---
 

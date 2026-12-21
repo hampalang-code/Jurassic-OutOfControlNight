@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="zh-CN" class="nf-html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Nightfall Art Style · 三种脸，一种语言</title>
+<meta name="description" content="Nightfall Field Dossier 画风：落地页、指挥台应用、俯视小游戏三个可运行示例与零依赖 CSS/Canvas 工具箱。">
+<link rel="stylesheet" href="../assets/nightfall.css">
+<style>
+  .ix-hero { min-height: min(660px, 82svh); }
+  .ix-hero .hero-top { position: absolute; top: 0; left: 0; right: 0; z-index: 12; }
+  .ix-hero .hero-top .nf-wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 76px; }
+  .ix-hero__body { position: relative; z-index: 5; padding: 112px 0 68px; max-width: 760px; display: flex; flex-direction: column; gap: 14px; }
+  .ix-hero__title { font-family: var(--nf-serif); font-size: clamp(38px, 5.4vw, 72px); font-weight: 700; line-height: 1.12; letter-spacing: 0.06em; color: #f5efdf; text-shadow: 0 6px 34px rgba(0, 0, 0, 0.85); text-wrap: balance; }
+  .ix-hero__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .ix-hero__meta { display: flex; flex-wrap: wrap; gap: 6px 18px; font-family: var(--nf-mono); font-size: 9.5px; color: var(--nf-bone-faint); margin-top: 4px; }
+  .ix-section { padding: clamp(56px, 7vw, 96px) 0; }
+  .ix-faces { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .ix-face { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--nf-line); border-radius: var(--nf-radius); background: linear-gradient(160deg, rgba(14, 26, 22, 0.94), rgba(7, 14, 12, 0.92)); box-shadow: var(--nf-shadow-1), var(--nf-inset); overflow: hidden; transition: transform var(--nf-dur-2) var(--nf-ease), border-color var(--nf-dur-2), box-shadow var(--nf-dur-2); }
+  .ix-face:hover { transform: translateY(-3px); border-color: var(--nf-line-amber); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.48), var(--nf-inset); }
+  .ix-face__art { position: relative; aspect-ratio: 16 / 10; overflow: hidden; border-bottom: 1px solid var(--nf-line); background: #07110e; }
+  .ix-face__art img { width: 100%; height: 100%; object-fit: cover; object-position: top center; transition: transform 0.8s var(--nf-ease-out); }
+  .ix-face:hover .ix-face__art img { transform: scale(1.025); }
+  .ix-face__art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 50%, rgba(4, 9, 8, 0.82)); pointer-events: none; }
+  .ix-face__label { position: absolute; left: 14px; top: 12px; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid var(--nf-line); background: rgba(5, 12, 10, 0.8); backdrop-filter: blur(5px); font-family: var(--nf-cond); font-size: 9px; letter-spacing: 0.18em; color: var(--nf-amber); }
+  .ix-face__body { padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .ix-face__body p { font-size: 12px; line-height: 1.8; color: var(--nf-bone-dim); }
+  .ix-face__foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--nf-line); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .ix-links { color: var(--nf-amber); font-family: var(--nf-cond); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; }
+  .ix-links:hover { color: var(--nf-amber-hot); }
+  .ix-kit { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 14px; align-items: stretch; }
+  .ix-swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .ix-swatch { border: 1px solid var(--nf-line); background: rgba(5, 11, 9, 0.6); display: flex; flex-direction: column; }
+  .ix-swatch i { display: block; height: 48px; }
+  .ix-swatch span { padding: 6px 8px 7px; font-family: var(--nf-mono); font-size: 8px; color: var(--nf-bone-dim); display: flex; justify-content: space-between; gap: 4px; }
+  .ix-type { display: flex; flex-direction: column; gap: 8px; }
+  .ix-type .big { font-family: var(--nf-serif); font-size: clamp(26px, 2.4vw, 36px); font-weight: 700; line-height: 1.18; letter-spacing: 0.06em; color: #f4eedf; }
+  .ix-components { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+  .ix-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .ix-step { padding: 16px; min-width: 0; }
+  .ix-step pre { margin: 8px 0 0; padding: 9px 10px; border: 1px solid var(--nf-line); background: rgba(4, 10, 8, 0.82); font-family: var(--nf-mono); font-size: 9px; line-height: 1.8; color: var(--nf-bone-dim); overflow-x: auto; white-space: pre; }
+  .ix-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .ix-list { display: flex; flex-direction: column; gap: 0; }
+  .ix-list a { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--nf-line); font-size: 12px; color: var(--nf-bone-dim); }
+  .ix-list a:hover { color: var(--nf-amber-hot); }
+  .ix-list a span { font-family: var(--nf-cond); font-size: 8px; letter-spacing: 0.14em; color: var(--nf-bone-faint); }
+  @media (max-width: 1080px) {
+    .ix-faces { grid-template-columns: 1fr; }
+    .ix-face { flex-direction: row; }
+    .ix-face__art { width: 46%; flex: none; aspect-ratio: auto; min-height: 220px; border-bottom: 0; border-right: 1px solid var(--nf-line); }
+    .ix-face__art img { position: absolute; inset: 0; }
+    .ix-kit { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 760px) {
+    .ix-hero { min-height: auto; }
+    .ix-hero .hero-top .nf-wrap { flex-wrap: wrap; row-gap: 6px; padding-top: 4px; }
+    .ix-hero .nf-nav { width: 100%; overflow-x: auto; }
+    .ix-hero__body { padding-top: 128px; padding-bottom: 46px; }
+    .ix-face { flex-direction: column; }
+    .ix-face__art { width: 100%; aspect-ratio: 16 / 10; min-height: 0; border-right: 0; border-bottom: 1px solid var(--nf-line); }
+    .ix-kit, .ix-steps, .ix-cols { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+<a class="nf-skip" href="#faces">跳到示例</a>
+<div class="nf-bg" aria-hidden="true"></div>
+
+<header class="nf-hero ix-hero">
+  <canvas class="nf-hero__canvas" id="ixHero" aria-hidden="true"></canvas>
+  <div class="nf-hero__scrim" aria-hidden="true"></div>
+  <div class="nf-hero__grain" aria-hidden="true"></div>
+  <div class="hero-top">
+    <div class="nf-wrap">
+      <a class="nf-brand" href="index.html" aria-label="Nightfall Art Style">
+        <span class="nf-brand__seal" aria-hidden="true">N</span>
+        <span class="nf-brand__text"><span class="nf-brand__name">NIGHTFALL ART STYLE</span><span class="nf-brand__sub">FIELD DOSSIER · KIT 1.0 · 雨夜电影感</span></span>
+      </a>
+      <nav class="nf-nav" aria-label="示例导航">
+        <a href="#faces">三种脸</a><a href="#kit">画风零件</a><a href="#use">怎么用</a><a href="expedition-landing.html">打开示例 ↗</a>
+      </nav>
+    </div>
+  </div>
+  <div class="nf-wrap">
+    <div class="ix-hero__body">
+      <div class="nf-kicker">A REUSABLE ART DIRECTION · FROM THE GAME TO ANY PAGE</div>
+      <h1 class="ix-hero__title">一份被雨打湿的<br>现场档案。</h1>
+      <div class="nf-en">THREE FACES · ONE VISUAL LANGUAGE</div>
+      <p class="nf-lede" style="font-size:16px;line-height:1.85;max-width:34em">冷湿的墨绿、骨白的宋体、一盏钠灯、一根发丝线、一场雨。把落地页、指挥台与小游戏都做成同一部电影里的镜头。</p>
+      <div class="ix-hero__actions">
+        <a class="nf-btn nf-btn--primary nf-btn--lg" href="#faces"><span class="nf-btn__text"><b>看看三种脸</b><small>THE THREE FACES</small></span></a>
+        <a class="nf-btn nf-btn--ghost nf-btn--lg" href="../SKILL.md">读取 SKILL.md</a>
+      </div>
+      <div class="ix-hero__meta"><span>CSS + CANVAS · ZERO DEPENDENCIES</span><span>0 EXTERNAL REQUESTS</span><span>3 WORKING EXAMPLES</span><span>KIT 1.0</span></div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="ix-section" id="faces">
+    <div class="nf-wrap">
+      <div class="nf-section-head nf-reveal">
+        <div class="nf-section-head__main">
+          <div class="nf-kicker">THE THREE FACES · 三种脸</div>
+          <h2 class="nf-h2">同一场夜，三种用法。</h2>
+          <p class="nf-body nf-body--dim" style="max-width:44em">一张主视觉、一套字、同样的光与线；换一种信息密度，就成了页面、应用或游戏。全部可运行、可点、可改。</p>
+        </div>
+        <div class="nf-section-head__meta"><span class="nf-index">01 / 03</span><span class="nf-tag nf-tag--plain">3 EXAMPLES</span></div>
+      </div>
+      <div class="ix-faces">
+        <article class="ix-face nf-reveal">
+          <div class="ix-face__art">
+            <span class="ix-face__label">A · FIELD DOSSIER</span>
+            <img src="../screenshots/landing-hero.png" alt="北境观测站落地页首屏：雨夜观测塔、宋体大标题与琥珀主按钮" loading="lazy">
+          </div>
+          <div class="ix-face__body">
+            <div class="nf-eyebrow"><b>01</b> 页面 · LANDING PAGE</div>
+            <h3 class="nf-h3">北境观测站</h3>
+            <p>全幅主视觉开场：暴风夜塔灯、左侧深 Scrim、宋体大标题、唯一琥珀 CTA；往下是档案卡、读数图、目标面板、装备清单与破晓 CTA。适合品牌页 / 作品集 / 活动 / 独立游戏。</p>
+            <div class="nf-row"><span class="nf-tag nf-tag--info">主视觉</span><span class="nf-tag nf-tag--plain">档案卡</span><span class="nf-tag nf-tag--warn">读数图</span></div>
+            <div class="ix-face__foot"><span class="nf-mono nf-mono--dim">examples/expedition-landing.html</span><a class="ix-links" href="expedition-landing.html">打开示例 <span aria-hidden="true">→</span></a></div>
+          </div>
+        </article>
+        <article class="ix-face nf-reveal" style="--delay:80ms">
+          <div class="ix-face__art">
+            <span class="ix-face__label">B · OPERATIONS CONSOLE</span>
+            <img src="../screenshots/console-overview.png" alt="北境现场指挥台：侧栏、KPI、围栏态势图与实时告警" loading="lazy">
+          </div>
+          <div class="ix-face__body">
+            <div class="nf-eyebrow"><b>02</b> 应用 · DASHBOARD / APP</div>
+            <h3 class="nf-h3">北境现场指挥台</h3>
+            <p>6 个可切换视图：总览、灯标、围栏、声纹、档案、设置。地图会扫、灯能真的重燃、搜索会过滤、记录能导出、开关会生效——不是一张假仪表盘截图。</p>
+            <div class="nf-row"><span class="nf-tag nf-tag--info">多视图</span><span class="nf-tag nf-tag--plain">地图 / 图表</span><span class="nf-tag nf-tag--warn">真交互</span></div>
+            <div class="ix-face__foot"><span class="nf-mono nf-mono--dim">examples/field-console.html</span><a class="ix-links" href="field-console.html">打开示例 <span aria-hidden="true">→</span></a></div>
+          </div>
+        </article>
+        <article class="ix-face nf-reveal" style="--delay:160ms">
+          <div class="ix-face__art">
+            <span class="ix-face__label">C · NIGHT SHIFT</span>
+            <img src="../screenshots/game-play.png" alt="守夜小游戏：雨夜围栏、三盏灯标、手电光锥与俯视潜行者" loading="lazy">
+          </div>
+          <div class="ix-face__body">
+            <div class="nf-eyebrow"><b>03</b> 游戏 · PLAYABLE MINI-GAME</div>
+            <h3 class="nf-h3">守夜 · LAST LIGHT</h3>
+            <p>60 秒俯视生存：三盏灯会烧尽，暗影从林线出来。走过去按住 E 重燃灯标，用手电聚焦把它们逼回黑暗，守到 06:00。键鼠与触控都能玩，含开始/暂停/胜/负/重开。</p>
+            <div class="nf-row"><span class="nf-tag nf-tag--info">俯视 2.5D</span><span class="nf-tag nf-tag--plain">60 秒</span><span class="nf-tag nf-tag--warn">可触控</span></div>
+            <div class="ix-face__foot"><span class="nf-mono nf-mono--dim">examples/perimeter-night.html</span><a class="ix-links" href="perimeter-night.html">开始守夜 <span aria-hidden="true">→</span></a></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="nf-section nf-section--paper ix-section" id="kit">
+    <div class="nf-wrap">
+      <div class="nf-section-head nf-reveal">
+        <div class="nf-section-head__main">
+          <div class="nf-kicker">THE KIT · 画风的零件</div>
+          <h2 class="nf-h2">不是滤镜，是 40 多个零件。</h2>
+          <p class="nf-body nf-body--dim" style="max-width:44em">颜色、字体、发丝线、光、颗粒、组件、动效——都拆成了 token 与可复制的小块。换主题不换气质。</p>
+        </div>
+        <div class="nf-section-head__meta"><span class="nf-index">02 / 03</span><span class="nf-tag nf-tag--plain">TOKENS · CSS · CANVAS</span></div>
+      </div>
+      <div class="ix-kit">
+        <div class="nf-panel nf-panel--pad nf-reveal">
+          <div class="nf-eyebrow"><b>PALETTE</b> 80 / 12 / 5 / 3</div>
+          <p class="nf-body nf-body--dim" style="font-size:12px;margin-top:8px">墨绿与夜占八成；骨白字一成；钠灯琥珀只给行动与编号；血红与冷青只做信号。</p>
+          <div class="ix-swatches">
+            <div class="ix-swatch"><i style="background:#060b09"></i><span>#060b09 <b>INK</b></span></div>
+            <div class="ix-swatch"><i style="background:#0c1613"></i><span>#0c1613 <b>PANEL</b></span></div>
+            <div class="ix-swatch"><i style="background:#2c4a3e"></i><span>#2c4a3e <b>MOSS</b></span></div>
+            <div class="ix-swatch"><i style="background:#ece5d3"></i><span>#ece5d3 <b>BONE</b></span></div>
+            <div class="ix-swatch"><i style="background:#e6a94a"></i><span>#e6a94a <b>AMBER</b></span></div>
+            <div class="ix-swatch"><i style="background:#c4432f"></i><span>#c4432f <b>BLOOD</b></span></div>
+            <div class="ix-swatch"><i style="background:#6fb0a0"></i><span>#6fb0a0 <b>TEAL</b></span></div>
+            <div class="ix-swatch"><i style="background:#c9a15a"></i><span>#c9a15a <b>GOLD</b></span></div>
+            <div class="ix-swatch"><i style="background:#ffc46b"></i><span>#ffc46b <b>HOT</b></span></div>
+          </div>
+        </div>
+        <div class="nf-panel nf-panel--pad nf-reveal" style="--delay:70ms">
+          <div class="nf-eyebrow"><b>TYPE</b> 宋体大标题 + 冷硬小标签</div>
+          <div class="ix-type" style="margin-top:12px">
+            <div class="nf-kicker">BOREAL FIELD STATION · 夜巡记录</div>
+            <div class="big">天亮之前，<br>把灯守住。</div>
+            <div class="nf-en" style="font-size:11px;letter-spacing:0.34em">BOREAL NIGHTWATCH</div>
+            <p class="nf-lede" style="font-size:14px;line-height:1.8">风暴将在入夜后抵达北岭。四盏灯标、一道旧围栏、一间没有信号的观测站。</p>
+            <div class="nf-row" style="gap:6px;margin-top:2px"><span class="nf-mono">03:42:18</span><span class="nf-mono nf-mono--dim">N 63°04′ · E 141°22′</span><span class="nf-label">SECTOR 04</span></div>
+          </div>
+        </div>
+        <div class="nf-panel nf-panel--pad nf-reveal" style="--delay:140ms">
+          <div class="nf-eyebrow"><b>PRIMITIVES</b> 从按钮到 HUD</div>
+          <div class="ix-components">
+            <button class="nf-btn nf-btn--primary nf-btn--sm" type="button"><span class="nf-btn__text"><b>开始夜巡</b><small>BEGIN</small></span></button>
+            <button class="nf-btn nf-btn--ghost nf-btn--sm" type="button">值班手册</button>
+            <span class="nf-tag nf-tag--ok">在线</span><span class="nf-tag nf-tag--warn">低燃油</span><span class="nf-tag nf-tag--danger">失联</span><span class="nf-tag nf-tag--info">监测中</span>
+            <span class="nf-keycap">E</span><span class="nf-keycap">ESC</span>
+          </div>
+          <div class="nf-bar nf-bar--ticks" style="margin-top:14px;--val:72%"><div class="nf-bar__fill"></div></div>
+          <div class="nf-row" style="justify-content:space-between;margin-top:5px"><span class="nf-label">PERIMETER</span><span class="nf-mono">72%</span></div>
+          <p class="nf-quote" style="margin-top:14px;font-size:13px">「灯灭的那一侧，不要停留。」</p>
+          <div class="nf-row" style="gap:8px;margin-top:12px"><span class="nf-chip"><span class="nf-dot nf-dot--pulse"></span> LIVE SCAN</span><span class="nf-chip">S-04</span></div>
+        </div>
+      </div>
+      <div class="nf-panel nf-panel--pad" style="margin-top:14px">
+        <div class="nf-between">
+          <div><div class="nf-eyebrow"><b>ASSETS</b> 可直接拿走的文件</div><p class="nf-body nf-body--dim" style="font-size:12px;margin-top:5px">`nightfall.css`（设计系统）· `nightfall-kit.js`（主视觉/地图/俯视地面/图表/雨/入场）· 一份 `SKILL.md` 与 7 份 references。</p></div>
+          <a class="nf-btn nf-btn--ghost nf-btn--sm" href="../assets/nightfall.css">nightfall.css</a>
+          <a class="nf-btn nf-btn--ghost nf-btn--sm" href="../assets/nightfall-kit.js">nightfall-kit.js</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ix-section" id="use">
+    <div class="nf-wrap">
+      <div class="nf-section-head nf-reveal">
+        <div class="nf-section-head__main">
+          <div class="nf-kicker">HOW TO USE · 怎么用</div>
+          <h2 class="nf-h2">三步，开一座你自己的站。</h2>
+        </div>
+        <div class="nf-section-head__meta"><span class="nf-index">03 / 03</span></div>
+      </div>
+      <div class="ix-steps">
+        <div class="nf-panel ix-step nf-reveal">
+          <div class="nf-index">STEP 01</div>
+          <h3 class="nf-h4" style="margin-top:6px">读 SKILL.md</h3>
+          <p class="nf-body nf-body--dim" style="font-size:12px;margin-top:6px">先读画风铁律与骨架，再挑一张最接近的脸（页面 / 应用 / 游戏）。如果你是被「/nightfall-art-style」叫来的，SKILL 已经替你选好了。</p>
+          <pre>SKILL.md
+references/style-dna.md
+references/recipes.md</pre>
+        </div>
+        <div class="nf-panel ix-step nf-reveal" style="--delay:80ms">
+          <div class="nf-index">STEP 02</div>
+          <h3 class="nf-h4" style="margin-top:6px">复制一份示例，换掉内容</h3>
+          <p class="nf-body nf-body--dim" style="font-size:12px;margin-top:6px">保留骨架：主视觉 + Scrim + 字体层级 + 细线面板 + 一个琥珀主按钮；只换主题、文案、数据与主体插画。资产引 `../assets/` 并一起带走。</p>
+          <pre>&lt;link rel="stylesheet" href="assets/nightfall.css"&gt;
+&lt;script src="assets/nightfall-kit.js"&gt;&lt;/script&gt;
+Nightfall.mountBackdrop(canvas, {variant:'storm', seed:1993})</pre>
+        </div>
+        <div class="nf-panel ix-step nf-reveal" style="--delay:160ms">
+          <div class="nf-index">STEP 03</div>
+          <h3 class="nf-h4" style="margin-top:6px">按 checklist 过一遍</h3>
+          <p class="nf-body nf-body--dim" style="font-size:12px;margin-top:6px">1440 与 390 两档、交互真点、控制台 0 错、0 外链、reduced-motion、对比度、截图对照。能过 checklist，才叫「这种画风」。</p>
+          <pre>references/qa-checklist.md
+screenshots/  →  实拍对照
+references/gallery/  →  原游戏校准</pre>
+        </div>
+      </div>
+
+      <div class="nf-cols" style="margin-top:16px">
+        <div class="nf-panel nf-panel--pad nf-reveal">
+          <div class="nf-eyebrow"><b>REFERENCE MAP</b> 按需阅读</div>
+          <div class="ix-list" style="margin-top:8px">
+            <a href="../references/style-dna.md">画风总纲：光、色、字、构图、语气、反模式 <span>STYLE-DNA</span></a>
+            <a href="../references/tokens.md">设计变量、字阶、间距、状态、断点 <span>TOKENS</span></a>
+            <a href="../references/components.md">40+ 组件骨架与禁用写法 <span>COMPONENTS</span></a>
+            <a href="../references/illustration.md">程序化主视觉 / 地图 / 俯视地面 / 图表 <span>ILLUSTRATION</span></a>
+            <a href="../references/motion.md">UI 与游戏动效、五段式、命中停顿、慢动作 <span>MOTION</span></a>
+            <a href="../references/recipes.md">落地页 / 应用 / 游戏蓝图与行业改编 <span>RECIPES</span></a>
+            <a href="../references/qa-checklist.md">验收清单与踩坑修法 <span>QA</span></a>
+          </div>
+        </div>
+        <div class="nf-panel nf-panel--pad nf-reveal" style="--delay:80ms">
+          <div class="nf-eyebrow"><b>INVOCATION</b> 下次直接这样说</div>
+          <p class="nf-quote" style="margin-top:12px;font-size:14px">「用 nightfall-art-style 画风，做一个山地救援队的官网，要有主视觉、装备清单和值班记录。」</p>
+          <p class="nf-body nf-body--dim" style="font-size:12px;margin-top:10px">或：`/nightfall-art-style 把我们的碳排放数据做成一个好看的后台仪表盘` / `做一个能玩 1 分钟的小游戏，画面像这个游戏一样下雨、有灯、有档案感`。</p>
+          <div class="nf-row" style="margin-top:12px"><a class="nf-btn nf-btn--primary nf-btn--sm" href="expedition-landing.html"><span class="nf-btn__text"><b>从落地页开始</b><small>START WITH FACE A</small></span></a><a class="nf-btn nf-btn--ghost nf-btn--sm" href="field-console.html">从指挥台开始</a><a class="nf-btn nf-btn--ghost nf-btn--sm" href="perimeter-night.html">从守夜开始</a></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="nf-footer">
+  <div class="nf-wrap">
+    <div class="nf-footer__grid">
+      <div class="nf-stack" style="gap:12px">
+        <a class="nf-brand" href="#top"><span class="nf-brand__seal" aria-hidden="true">N</span><span class="nf-brand__text"><span class="nf-brand__name">NIGHTFALL ART STYLE</span><span class="nf-brand__sub">FIELD DOSSIER · KIT 1.0</span></span></a>
+        <p class="nf-footer__notes"><span>Nightfall Field Dossier 画风 · 原创示例项目 · 全部文字、图形与代码均为原创演示内容。</span><span>虚构主题：北境观测站（BOREAL FIELD STATION）· 与任何真实机构、地点、人物无关。</span></p>
+      </div>
+      <div class="nf-footer__ver"><span><b>KIT 1.0</b> / FIELD DOSSIER</span><span>CSS + CANVAS · ZERO DEPENDENCIES</span><span>© 2026 NIGHTFALL ART STYLE</span></div>
+    </div>
+    <hr class="nf-rule" style="margin:22px 0 16px">
+    <div class="nf-between"><span class="nf-small">冷的环境，暖的一盏灯，骨白的一行字，和一场雨。</span><span class="nf-row" style="gap:14px"><a class="nf-link nf-index" href="../SKILL.md">SKILL.md</a><a class="nf-link nf-index" href="expedition-landing.html">页面</a><a class="nf-link nf-index" href="field-console.html">应用</a><a class="nf-link nf-index" href="perimeter-night.html">游戏</a></span></div>
+  </div>
+</footer>
+
+<script src="../assets/nightfall-kit.js"></script>
+<script>
+  Nightfall.mountBackdrop(document.getElementById('ixHero'), { variant: 'storm', seed: 1993, subject: 'tower', eyes: true });
+</script>
+</body>
+</html>

@@ -1,0 +1,924 @@
+<!doctype html>
+<html lang="zh-CN" class="nf-html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>北境现场指挥台 · BOREAL OPS</title>
+<meta name="description" content="Nightfall 画风示例：雨夜电影感野外档案应用 / 指挥台仪表盘。">
+<link rel="stylesheet" href="../assets/nightfall.css">
+<style>
+  /* app shell layout — tokens, type & components come from nightfall.css */
+  body { background: #050b09; }
+  .app-shell { display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100vh; position: relative; z-index: 1; }
+  .app-side { position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 20px 14px 16px; background: linear-gradient(180deg, rgba(8, 17, 14, 0.96), rgba(5, 11, 9, 0.98)); border-right: 1px solid var(--nf-line); }
+  .app-brand { padding: 2px 8px 4px; }
+  .app-brand .nf-brand__seal { width: 38px; height: 38px; font-size: 14px; }
+  .app-brand .nf-brand__name { font-size: 11px; letter-spacing: 0.2em; }
+  .shift-card { padding: 12px 13px; }
+  .shift-card .nf-kicker { font-size: 8.5px; letter-spacing: 0.2em; margin-bottom: 4px; }
+  .shift-card .nf-kicker::before { width: 16px; }
+  .shift-clock { font-family: var(--nf-serif); font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: #f4eedf; }
+  .shift-clock small { font-family: var(--nf-cond); font-size: 8.5px; letter-spacing: 0.14em; color: var(--nf-bone-faint); margin-left: 4px; }
+  .shift-meta { display: flex; justify-content: space-between; gap: 8px; font-family: var(--nf-cond); font-size: 8.5px; letter-spacing: 0.12em; color: var(--nf-bone-faint); text-transform: uppercase; margin-top: 4px; }
+  .app-nav-title { padding: 2px 10px; font-family: var(--nf-cond); font-size: 8px; letter-spacing: 0.2em; color: var(--nf-bone-ghost); text-transform: uppercase; }
+  .app-side .nf-side { gap: 1px; }
+  .app-side .nf-side__item { min-height: 40px; font-size: 10.5px; }
+  .app-side .nf-side__item svg { width: 14px; height: 14px; }
+  .app-side-foot { margin-top: auto; padding: 10px 8px 0; border-top: 1px solid var(--nf-line); display: flex; flex-direction: column; gap: 7px; }
+  .side-sys { display: flex; align-items: center; gap: 7px; font-family: var(--nf-cond); font-size: 8px; letter-spacing: 0.14em; color: var(--nf-bone-faint); text-transform: uppercase; }
+  .app-side-foot a { font-family: var(--nf-cond); font-size: 9px; letter-spacing: 0.12em; color: var(--nf-bone-dim); text-transform: uppercase; }
+  .app-side-foot a:hover { color: var(--nf-amber-hot); }
+  .app-main { min-width: 0; display: flex; flex-direction: column; }
+  .app-top { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 66px; padding: 10px clamp(16px, 2.4vw, 34px); background: rgba(5, 11, 9, 0.86); backdrop-filter: blur(12px); border-bottom: 1px solid var(--nf-line); }
+  .app-crumb { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .app-crumb .sep { color: var(--nf-bone-ghost); }
+  .app-crumb b { color: var(--nf-bone); font-weight: 600; }
+  .app-top-right { display: flex; align-items: center; gap: 8px; flex: none; }
+  .app-search { position: relative; display: flex; align-items: center; }
+  .app-search svg { position: absolute; left: 10px; width: 13px; height: 13px; color: var(--nf-bone-faint); pointer-events: none; }
+  .app-search input { width: 190px; height: 36px; padding: 0 10px 0 29px; border: 1px solid var(--nf-line); background: rgba(6, 12, 10, 0.7); color: var(--nf-bone); font-size: 11.5px; border-radius: 2px; }
+  .app-search input::placeholder { color: var(--nf-bone-ghost); }
+  .app-search input:focus { outline: none; border-color: var(--nf-amber); }
+  .app-top .nf-icon-btn { width: 36px; height: 36px; border: 1px solid var(--nf-line); position: relative; }
+  .app-top .nf-icon-btn .badge { position: absolute; right: 5px; top: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--nf-blood-hot); }
+  .app-avatar { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--nf-line-amber); display: grid; place-items: center; font-family: var(--nf-serif); font-size: 12px; color: var(--nf-amber-hot); background: radial-gradient(circle at 35% 30%, rgba(230, 169, 74, 0.22), rgba(7, 14, 11, 0.9)); }
+  .app-content { width: 100%; max-width: 1440px; margin: 0 auto; padding: clamp(20px, 2.6vw, 34px) clamp(16px, 2.4vw, 34px) 46px; flex: 1; }
+  .view[hidden] { display: none; }
+  .view-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; flex-wrap: wrap; margin-bottom: 20px; }
+  .view-head__main { display: flex; flex-direction: column; gap: 7px; max-width: 760px; }
+  .view-head h1 { margin-top: 2px; }
+  .view-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .app-kpis { margin-bottom: 16px; }
+  .app-kpis .nf-stat { padding: 13px 16px; }
+  .app-kpis .nf-stat__value { font-size: clamp(24px, 2.2vw, 32px); }
+  .kpi-spark { display: flex; align-items: flex-end; gap: 2px; height: 16px; margin-top: 5px; }
+  .kpi-spark i { flex: 1; max-width: 9px; background: var(--nf-line-strong); height: 30%; }
+  .kpi-spark i.on { background: var(--nf-amber); opacity: 0.8; }
+  .kpi-spark.teal i.on { background: var(--nf-teal); }
+  .overview-grid { display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(300px, 0.88fr); gap: 14px; align-items: start; }
+  .map-card { overflow: hidden; }
+  .map-wrap { position: relative; height: clamp(320px, 37vw, 470px); background: #07110e; border-bottom: 1px solid var(--nf-line); overflow: hidden; }
+  .map-wrap canvas { width: 100%; height: 100%; display: block; }
+  .map-overlay-top { position: absolute; left: 12px; top: 12px; display: flex; gap: 6px; flex-wrap: wrap; z-index: 3; pointer-events: none; }
+  .map-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid var(--nf-line); background: rgba(5, 12, 10, 0.82); font-family: var(--nf-cond); font-size: 8.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--nf-bone-dim); backdrop-filter: blur(4px); }
+  .map-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-family: var(--nf-cond); font-size: 8px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--nf-bone-faint); }
+  .map-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .map-legend i { width: 5px; height: 5px; display: inline-block; background: var(--nf-amber); transform: rotate(45deg); }
+  .map-legend i.teal { background: var(--nf-teal); }
+  .map-legend i.blood { background: var(--nf-blood-hot); }
+  .overview-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .feed-pad { padding: 4px 16px 8px; }
+  .feed-pad .nf-feed__item { grid-template-columns: 40px 1fr; padding: 11px 0; }
+  .feed-actions { display: flex; align-items: center; gap: 8px; }
+  .overview-lower { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.85fr); gap: 14px; margin-top: 14px; align-items: start; }
+  .cell-lamp { display: flex; align-items: center; gap: 8px; }
+  .lamp-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--nf-amber); box-shadow: 0 0 10px rgba(230, 169, 74, 0.55); flex: none; }
+  .lamp-dot.is-off { background: var(--nf-bone-ghost); box-shadow: none; }
+  .lamp-dot.is-warn { background: var(--nf-blood-hot); box-shadow: 0 0 10px rgba(210, 80, 59, 0.5); }
+  .table-actions { display: flex; gap: 6px; align-items: center; }
+  .acoustic-mini { height: 74px; margin: 4px 0 10px; }
+  .acoustic-mini canvas { width: 100%; height: 100%; display: block; }
+  .mini-events { display: flex; flex-direction: column; }
+  .mini-events div { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--nf-line); font-size: 11px; color: var(--nf-bone-dim); }
+  .mini-events span { font-family: var(--nf-mono); font-size: 9px; color: var(--nf-amber); }
+  /* ---- lamps view ---- */
+  .beacon-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .beacon-card { padding: 16px; display: flex; flex-direction: column; gap: 9px; position: relative; overflow: hidden; }
+  .beacon-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .beacon-code { font-family: var(--nf-serif); font-size: 34px; font-weight: 700; line-height: 1; color: #f4eedf; letter-spacing: 0.02em; }
+  .beacon-code small { display: block; font-family: var(--nf-cond); font-size: 8px; letter-spacing: 0.18em; color: var(--nf-bone-faint); margin-top: 4px; }
+  .beacon-lamp { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--nf-line-amber); display: grid; place-items: center; background: radial-gradient(circle at 40% 34%, rgba(255, 200, 120, 0.46), rgba(40, 28, 12, 0.6) 62%, rgba(8, 14, 12, 0.9)); color: var(--nf-amber-hot); transition: box-shadow var(--nf-dur-2), background var(--nf-dur-2); }
+  .beacon-card.is-lit .beacon-lamp { box-shadow: 0 0 24px rgba(230, 169, 74, 0.34); }
+  .beacon-card.is-low .beacon-lamp { border-color: rgba(210, 80, 59, 0.6); background: radial-gradient(circle at 40% 34%, rgba(255, 140, 100, 0.3), rgba(40, 14, 10, 0.6) 62%, rgba(8, 14, 12, 0.9)); color: var(--nf-blood-hot); }
+  .beacon-card__coords { font-family: var(--nf-mono); font-size: 9px; color: var(--nf-bone-faint); }
+  .beacon-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 11px; color: var(--nf-bone-dim); }
+  .beacon-row .k { font-family: var(--nf-cond); font-size: 8.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--nf-bone-faint); }
+  .beacon-actions { display: flex; gap: 6px; margin-top: 4px; }
+  .beacon-actions .nf-btn { flex: 1; min-height: 36px; font-size: 10px; padding: 6px 8px; }
+  .log-card { margin-top: 14px; }
+  /* ---- perimeter / signals / archive / settings ---- */
+  .perim-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 0.9fr); gap: 14px; align-items: start; }
+  .perim-map-wrap { position: relative; height: clamp(360px, 40vw, 500px); background: #07110e; }
+  .perim-map-wrap canvas { width: 100%; height: 100%; display: block; }
+  .zone-list { display: flex; flex-direction: column; }
+  .zone-row { padding: 12px 0; border-bottom: 1px solid var(--nf-line); display: flex; flex-direction: column; gap: 6px; }
+  .zone-row:last-child { border-bottom: 0; }
+  .zone-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .zone-name { font-family: var(--nf-serif); font-size: 15px; letter-spacing: 0.04em; }
+  .sig-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(290px, 0.85fr); gap: 14px; align-items: start; }
+  .sig-chart { height: 220px; margin-top: 10px; }
+  .sig-chart canvas { width: 100%; height: 100%; display: block; }
+  .wave-bars { display: flex; align-items: center; gap: 2px; height: 22px; }
+  .wave-bars i { width: 2px; background: var(--nf-teal); opacity: 0.6; height: 20%; }
+  .wave-bars.is-live i { animation: sigbar 0.9s ease-in-out infinite; }
+  .wave-bars.is-live i:nth-child(3n) { animation-delay: 0.15s; }
+  .wave-bars.is-live i:nth-child(3n+1) { animation-delay: 0.3s; }
+  @keyframes sigbar { 0%,100% { height: 22%; opacity: 0.5; } 50% { height: 100%; opacity: 1; } }
+  .sig-list { display: flex; flex-direction: column; }
+  .sig-item { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--nf-line); }
+  .sig-item:last-child { border-bottom: 0; }
+  .sig-item__t { font-family: var(--nf-mono); font-size: 9px; color: var(--nf-bone-faint); }
+  .sig-item__m { display: flex; flex-direction: column; gap: 2px; }
+  .sig-item__m b { font-size: 12px; font-weight: 600; color: var(--nf-bone); }
+  .sig-item__m span { font-size: 10.5px; color: var(--nf-bone-faint); }
+  .archive-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .archive-tools .nf-input { max-width: 320px; min-height: 38px; }
+  .archive-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .archive-card { padding: 15px 16px; display: flex; flex-direction: column; gap: 8px; min-height: 172px; }
+  .archive-card__meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .archive-card h3 { margin-top: 2px; }
+  .archive-card p { font-size: 12px; line-height: 1.75; color: var(--nf-bone-dim); }
+  .archive-card__foot { margin-top: auto; padding-top: 9px; border-top: 1px solid var(--nf-line); display: flex; align-items: center; justify-content: space-between; }
+  .archive-empty { display: none; padding: 36px 18px; text-align: center; border: 1px dashed var(--nf-line-strong); margin-top: 8px; }
+  .archive-empty.is-on { display: block; }
+  .settings-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(280px, 0.9fr); gap: 14px; align-items: start; }
+  .set-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--nf-line); }
+  .set-row:last-child { border-bottom: 0; }
+  .set-row__txt { display: flex; flex-direction: column; gap: 2px; }
+  .set-row__txt b { font-size: 12.5px; font-weight: 600; color: var(--nf-bone); }
+  .set-row__txt span { font-size: 11px; color: var(--nf-bone-faint); line-height: 1.55; }
+  .app-foot { border-top: 1px solid var(--nf-line); padding: 14px clamp(16px, 2.4vw, 34px); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-family: var(--nf-cond); font-size: 8px; letter-spacing: 0.14em; color: var(--nf-bone-ghost); text-transform: uppercase; }
+  .app-foot a { color: var(--nf-bone-dim); }
+  .app-foot a:hover { color: var(--nf-amber-hot); }
+  .app-content .nf-panel, .app-content .nf-stack, .view, .overview-grid > *, .overview-lower > *, .perim-grid > *, .sig-grid > *, .settings-grid > * { min-width: 0; }
+  html.nf-reduce .nf-grain, html.nf-reduce .nf-scanlines { display: none; }
+  html.nf-reduce *, html.nf-reduce *::before, html.nf-reduce *::after { animation: none !important; transition: none !important; }
+  body.app-dim .app-main { filter: brightness(0.82) saturate(0.86); }
+  body.app-dim .app-side { filter: brightness(0.86); }
+  .app-toast-note { color: var(--nf-bone-faint); font-size: 11px; }
+  .export-log { max-height: 240px; overflow: auto; padding: 12px 14px; border: 1px solid var(--nf-line); background: rgba(4, 10, 8, 0.8); font-family: var(--nf-mono); font-size: 10px; line-height: 1.9; color: var(--nf-bone-dim); white-space: pre-wrap; }
+  @media (max-width: 1180px) {
+    .overview-grid, .overview-lower, .perim-grid, .sig-grid, .settings-grid { grid-template-columns: minmax(0, 1fr); }
+    .beacon-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .archive-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .app-search { display: none; }
+  }
+  @media (max-width: 900px) {
+    .app-shell { display: block; }
+    .app-side { position: static; height: auto; flex-direction: row; align-items: center; gap: 10px; overflow-x: auto; padding: 10px var(--nf-gutter); border-right: 0; border-bottom: 1px solid var(--nf-line); }
+    .app-brand { flex: none; padding: 0; }
+    .app-brand .nf-brand__text { display: none; }
+    .shift-card, .app-nav-title, .app-side-foot { display: none; }
+    .app-side .nf-side { flex-direction: row; gap: 2px; flex: none; }
+    .app-side .nf-side__item { border-left: 0; border-bottom: 2px solid transparent; padding: 9px 10px; white-space: nowrap; font-size: 9.5px; }
+    .app-side .nf-side__item.is-active { border-bottom-color: var(--nf-amber); background: rgba(230, 169, 74, 0.08); }
+    .app-side .nf-side__item .nf-index { display: none; }
+    .app-top { position: static; padding: 9px var(--nf-gutter); }
+    .app-content { padding: 20px var(--nf-gutter) 34px; }
+    .view-head { align-items: flex-start; }
+    .archive-grid { grid-template-columns: minmax(0, 1fr); }
+    .app-side { max-width: 100vw; }
+    .app-main { max-width: 100vw; overflow-x: clip; }
+    .app-content { max-width: 100%; }
+  }
+  @media (max-width: 560px) {
+    .beacon-grid { grid-template-columns: minmax(0, 1fr); }
+    .app-kpis .nf-stats { grid-template-columns: 1fr 1fr; }
+    .app-top-right .nf-tag { display: none; }
+    .view-actions { width: 100%; }
+    .view-actions .nf-btn { flex: 1; }
+  }
+</style>
+</head>
+<body>
+<a class="nf-skip" href="#appMain">跳到主要内容</a>
+<div class="nf-bg" aria-hidden="true"></div>
+<div class="app-shell">
+  <!-- ============================ SIDEBAR ============================ -->
+  <aside class="app-side">
+    <a class="nf-brand app-brand" href="expedition-landing.html" aria-label="北境观测站 首页">
+      <span class="nf-brand__seal" aria-hidden="true">B</span>
+      <span class="nf-brand__text"><span class="nf-brand__name">BOREAL OPS</span><span class="nf-brand__sub">北境现场指挥台 · S-04</span></span>
+    </a>
+
+    <div class="nf-panel nf-panel--accent shift-card">
+      <div class="nf-kicker">NIGHT SHIFT · 夜班</div>
+      <div class="shift-clock" id="shiftClock">03:42:18<small>TO DAWN</small></div>
+      <div class="nf-bar nf-bar--ticks" style="--val:80%;margin-top:8px"><div class="nf-bar__fill"></div></div>
+      <div class="shift-meta"><span>18:40 接班</span><span>06:00 交班</span></div>
+      <div class="shift-meta" style="margin-top:8px"><span class="nf-row" style="gap:6px"><span class="nf-dot nf-dot--pulse"></span>值班观察员</span><span class="nf-amber">ON DUTY</span></div>
+    </div>
+
+    <div>
+      <div class="app-nav-title">OPERATIONS · 值班台</div>
+      <nav class="nf-side" id="sideNav" aria-label="指挥台导航">
+        <button class="nf-side__item is-active" type="button" data-view="overview" aria-current="page">
+          <span class="nf-index">01</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="1.5" y="1.5" width="5" height="5"/><rect x="9.5" y="1.5" width="5" height="5"/><rect x="1.5" y="9.5" width="5" height="5"/><rect x="9.5" y="9.5" width="5" height="5"/></svg>
+          总览 · OVERVIEW
+        </button>
+        <button class="nf-side__item" type="button" data-view="lamps">
+          <span class="nf-index">02</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M12.4 3.6L11 5M5 11l-1.4 1.4"/><circle cx="8" cy="8" r="2.4"/></svg>
+          灯标 · BEACONS <span class="nf-side__badge" data-side="online">3/4</span>
+        </button>
+        <button class="nf-side__item" type="button" data-view="perimeter">
+          <span class="nf-index">03</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M1.5 11.5L8 2l6.5 9.5M3 10.5h10M5 13.5h6"/></svg>
+          围栏 · PERIMETER <span class="nf-side__badge">86%</span>
+        </button>
+        <button class="nf-side__item" type="button" data-view="signals">
+          <span class="nf-index">04</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M1 8h2l1.4-4 2.2 8 2-10 2.2 8 1.4-4H15"/></svg>
+          声纹 · SIGNALS <span class="nf-side__badge">04</span>
+        </button>
+        <button class="nf-side__item" type="button" data-view="archive">
+          <span class="nf-index">05</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M2 3.5h12v9H2zM2 6h12M5.5 8.5h5"/></svg>
+          档案 · ARCHIVE
+        </button>
+        <button class="nf-side__item" type="button" data-view="settings">
+          <span class="nf-index">06</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.5 3.5l1.4 1.4M11.1 11.1l1.4 1.4M12.5 3.5l-1.4 1.4M4.9 11.1L3.5 12.5"/></svg>
+          设置 · SETTINGS
+        </button>
+      </nav>
+    </div>
+
+    <div class="app-side-foot">
+      <div class="side-sys"><span class="nf-dot nf-dot--ok"></span> SYSTEM NOMINAL · 3 / 4 LIGHTS</div>
+      <div class="side-sys"><span class="nf-dot nf-dot--teal"></span> UPLINK 03 · 12 KB/S</div>
+      <div class="nf-row" style="gap:12px;margin-top:4px">
+        <a href="expedition-landing.html">← 观测站首页</a>
+        <a href="perimeter-night.html">开始夜巡 →</a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ============================ MAIN ============================ -->
+  <div class="app-main">
+    <header class="app-top">
+      <div class="app-crumb nf-eyebrow">
+        <b>北境观测站</b><span class="sep">/</span><span>指挥台</span><span class="sep">/</span><span id="crumbCurrent" class="nf-amber">夜间态势总览</span>
+      </div>
+      <div class="app-top-right">
+        <span class="nf-tag nf-tag--warn">STORM WARNING</span>
+        <span class="nf-tag nf-tag--plain nf-hide-mobile">S-04 · N 63°04′</span>
+        <label class="app-search" aria-label="搜索">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.4"/><path d="M10.3 10.3L14 14"/></svg>
+          <input type="search" id="globalSearch" placeholder="搜索灯标、档案、坐标…" autocomplete="off">
+        </label>
+        <button class="nf-icon-btn" type="button" id="btnBell" aria-label="告警通知"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3.5 11.5h9l-1.2-1.6V7a3.3 3.3 0 0 0-6.6 0v2.9zM6.5 13.2a1.6 1.6 0 0 0 3 0"/></svg><span class="badge"></span></button>
+        <span class="app-avatar" title="值班观察员" aria-label="值班观察员">值</span>
+      </div>
+    </header>
+
+    <main class="app-content" id="appMain">
+      <!-- ============================ VIEW: OVERVIEW ============================ -->
+      <section class="view" data-view="overview" aria-labelledby="hOverview">
+        <div class="view-head">
+          <div class="view-head__main">
+            <div class="nf-kicker">SECTOR 04 · NORTH RIDGE · 03:42</div>
+            <h1 class="nf-display nf-display--sm" id="hOverview">夜间态势总览</h1>
+            <p class="nf-body nf-body--dim">风暴前沿已抵达北岭。三盏灯亮着，一段围栏松动，林线外传来无法归类的低频。先把灯守住。</p>
+          </div>
+          <div class="view-actions">
+            <button class="nf-btn nf-btn--ghost" type="button" id="btnExport"><span class="nf-btn__text"><b>导出值班记录</b><small>EXPORT LOG</small></span></button>
+            <button class="nf-btn nf-btn--primary" type="button" id="btnPatrol"><span class="nf-btn__text"><b>发起巡检</b><small>DISPATCH PATROL</small></span></button>
+          </div>
+        </div>
+
+        <div class="nf-stats app-kpis" style="--cols:4" data-cols="4">
+          <div class="nf-stat">
+            <span class="nf-stat__label">在线灯标 / BEACONS</span>
+            <span class="nf-stat__value"><span data-kpi-online>03</span><small>/ 04</small></span>
+            <span class="nf-stat__delta" data-kpi-online-note>L4 低燃油 · 18:52</span>
+          </div>
+          <div class="nf-stat">
+            <span class="nf-stat__label">围栏完整度 / PERIMETER</span>
+            <span class="nf-stat__value">86<small>%</small></span>
+            <span class="nf-stat__delta">东段 2 根立柱松动</span>
+            <div class="kpi-spark" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="nf-stat">
+            <span class="nf-stat__label">阵风 / GUST</span>
+            <span class="nf-stat__value">42<small>km/h</small></span>
+            <span class="nf-stat__delta nf-blood">↑ 持续增强 · NW</span>
+            <div class="kpi-spark teal" aria-hidden="true"><i></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+          </div>
+          <div class="nf-stat">
+            <span class="nf-stat__label">距天亮 / TO DAWN</span>
+            <span class="nf-stat__value" style="font-family:var(--nf-serif);font-variant-numeric:tabular-nums" data-kpi-dawn>03:42:18</span>
+            <span class="nf-stat__delta">交班 06:00 · 北岭</span>
+          </div>
+        </div>
+
+        <div class="overview-grid">
+          <div class="nf-panel nf-panel--corners map-card">
+            <div class="nf-panel__head">
+              <div class="nf-panel__title"><span>PERIMETER VIEW</span><b>围栏态势图</b></div>
+              <div class="feed-actions"><span class="nf-tag nf-tag--info">LIVE</span><span class="nf-mono nf-mono--dim">S-04</span></div>
+            </div>
+            <div class="map-wrap">
+              <canvas id="opsMap" role="img" aria-label="北岭 04 区围栏态势图：四盏灯标沿围栏分布，河流与林地在南侧"></canvas>
+              <div class="map-overlay-top"><span class="map-chip"><span class="nf-dot nf-dot--pulse"></span> LIVE SCAN</span><span class="map-chip">GRID 8 × 5</span><span class="map-chip">L1–L4 · 4 LIGHTS</span></div>
+            </div>
+            <div class="nf-panel__foot"><div class="map-legend"><span><i></i>灯标</span><span><i class="teal"></i>声纹信号</span><span><i class="blood"></i>围栏告警</span><span><i style="background:#d6cbb2"></i>围栏线</span></div><span>SAT-LINK · 更新于 03:41:52 · 扫描周期 8s</span></div>
+          </div>
+
+          <div class="overview-side">
+            <div class="nf-panel">
+              <div class="nf-panel__head">
+                <div class="nf-panel__title"><span>INCIDENT FEED</span><b>实时告警</b></div>
+                <span class="nf-tag nf-tag--danger">3 NEW</span>
+              </div>
+              <div class="nf-feed feed-pad" id="incidentFeed">
+                <div class="nf-feed__item"><span class="nf-feed__time">03:41</span><div class="nf-feed__body"><div class="nf-feed__title">东段围栏 · 立柱松动 <span class="nf-tag nf-tag--danger">高</span></div><div class="nf-feed__desc">E-07 至 E-08 区段连续两根立柱倾斜，张力读数 −14%。</div></div></div>
+                <div class="nf-feed__item"><span class="nf-feed__time">03:28</span><div class="nf-feed__body"><div class="nf-feed__title">L4 灯标 · 燃油偏低 <span class="nf-tag nf-tag--warn">中</span></div><div class="nf-feed__desc">剩余燃油 18%。预计 18 分钟后熄灭，请顺路补充灯芯。</div></div></div>
+                <div class="nf-feed__item"><span class="nf-feed__time">03:12</span><div class="nf-feed__body"><div class="nf-feed__title">码头中继 · 信号中断 <span class="nf-tag nf-tag--info">记录</span></div><div class="nf-feed__desc">03:12 收到四秒语音后失联。同一频段在 03:08 有未知回声。</div></div></div>
+                <div class="nf-feed__item"><span class="nf-feed__time">02:57</span><div class="nf-feed__body"><div class="nf-feed__title">林线外 · 低频声纹 <span class="nf-tag nf-tag--plain">监测</span></div><div class="nf-feed__desc">方向 NE，约 340 m。无法匹配已知物种库。</div></div></div>
+              </div>
+            </div>
+
+            <div class="nf-panel">
+              <div class="nf-panel__head">
+                <div class="nf-panel__title"><span>ON DUTY</span><b>今夜值班</b></div>
+                <span class="nf-mono nf-mono--dim">03 / 03</span>
+              </div>
+              <div class="nf-panel__body" style="padding:4px 16px 10px">
+                <div class="roster" style="display:flex;flex-direction:column">
+                  <div class="roster__row" style="display:flex;align-items:center;gap:11px;padding:10px 0;border-bottom:1px solid var(--nf-line)"><span class="roster__seal" style="width:32px;height:32px;border:1px solid var(--nf-line-strong);border-radius:50%;display:grid;place-items:center;font-family:var(--nf-serif);font-size:12px;color:var(--nf-amber)">你</span><span style="display:flex;flex-direction:column;gap:1px"><b style="font-size:12.5px;font-weight:600">值班观察员</b><span class="nf-label" style="font-size:8px">YOU · 18:40 → 06:00</span></span><span style="margin-left:auto"><span class="nf-tag nf-tag--ok">在岗</span></span></div>
+                  <div class="roster__row" style="display:flex;align-items:center;gap:11px;padding:10px 0;border-bottom:1px solid var(--nf-line)"><span class="roster__seal" style="width:32px;height:32px;border:1px solid var(--nf-line-strong);border-radius:50%;display:grid;place-items:center;font-family:var(--nf-serif);font-size:12px;color:var(--nf-amber)">周</span><span style="display:flex;flex-direction:column;gap:1px"><b style="font-size:12.5px;font-weight:600">周 · 灯标维护</b><span class="nf-label" style="font-size:8px">ZHOU · 白班交接</span></span><span style="margin-left:auto"><span class="nf-tag nf-tag--mute">已离站</span></span></div>
+                  <div class="roster__row" style="display:flex;align-items:center;gap:11px;padding:10px 0"><span class="roster__seal" style="width:32px;height:32px;border:1px solid var(--nf-line-strong);border-radius:50%;display:grid;place-items:center;font-family:var(--nf-serif);font-size:12px;color:var(--nf-amber)">岚</span><span style="display:flex;flex-direction:column;gap:1px"><b style="font-size:12.5px;font-weight:600">林岚 · 电台</b><span class="nf-label" style="font-size:8px">LIN · 码头中继</span></span><span style="margin-left:auto"><span class="nf-tag nf-tag--danger">失联</span></span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="overview-lower">
+          <div class="nf-panel">
+            <div class="nf-panel__head">
+              <div class="nf-panel__title"><span>BEACON STATUS</span><b>灯标状态</b></div>
+              <button class="nf-btn nf-btn--ghost nf-btn--sm" type="button" data-goto="lamps">灯标维护 <span aria-hidden="true">→</span></button>
+            </div>
+            <div class="nf-table-wrap">
+              <table class="nf-table">
+                <thead><tr><th>灯标</th><th>位置</th><th>燃油</th><th>状态</th><th>上次巡检</th><th>操作</th></tr></thead>
+                <tbody>
+                  <tr data-lamp-row="L1"><td><span class="cell-lamp"><span class="lamp-dot" data-lamp-dot="L1"></span><b>L1</b></span></td><td>西段 · 旧岗亭</td><td><div class="nf-bar" style="width:86px"><div class="nf-bar__fill" data-lamp-bar="L1" style="width:86%"></div></div></td><td><span class="nf-tag nf-tag--ok" data-lamp-status="L1">在线</span></td><td class="num">03:05</td><td><button class="nf-btn nf-btn--sm nf-btn--ghost" type="button" data-relight="L1">重燃</button></td></tr>
+                  <tr data-lamp-row="L2"><td><span class="cell-lamp"><span class="lamp-dot" data-lamp-dot="L2"></span><b>L2</b></span></td><td>北段 · 河湾</td><td><div class="nf-bar" style="width:86px"><div class="nf-bar__fill" data-lamp-bar="L2" style="width:74%"></div></div></td><td><span class="nf-tag nf-tag--ok" data-lamp-status="L2">在线</span></td><td class="num">02:48</td><td><button class="nf-btn nf-btn--sm nf-btn--ghost" type="button" data-relight="L2">重燃</button></td></tr>
+                  <tr data-lamp-row="L3"><td><span class="cell-lamp"><span class="lamp-dot" data-lamp-dot="L3"></span><b>L3</b></span></td><td>中段 · 岔路口</td><td><div class="nf-bar" style="width:86px"><div class="nf-bar__fill" data-lamp-bar="L3" style="width:92%"></div></div></td><td><span class="nf-tag nf-tag--ok" data-lamp-status="L3">在线</span></td><td class="num">03:19</td><td><button class="nf-btn nf-btn--sm nf-btn--ghost" type="button" data-relight="L3">重燃</button></td></tr>
+                  <tr data-lamp-row="L4"><td><span class="cell-lamp"><span class="lamp-dot is-warn" data-lamp-dot="L4"></span><b>L4</b></span></td><td>东段 · 断崖</td><td><div class="nf-bar nf-bar--blood" style="width:86px"><div class="nf-bar__fill" data-lamp-bar="L4" style="width:18%"></div></div></td><td><span class="nf-tag nf-tag--danger" data-lamp-status="L4">低燃油</span></td><td class="num">02:21</td><td><button class="nf-btn nf-btn--sm nf-btn--primary" type="button" data-relight="L4">重燃</button></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="nf-panel">
+            <div class="nf-panel__head">
+              <div class="nf-panel__title"><span>SIGNAL SAMPLE · CH 03</span><b>声纹采样</b></div>
+              <span class="nf-tag nf-tag--info">监测中</span>
+            </div>
+            <div class="nf-panel__body" style="padding-bottom:10px">
+              <div class="acoustic-mini"><canvas id="miniAcoustic" role="img" aria-label="声纹采样波形"></canvas></div>
+              <div class="mini-events">
+                <div><span>02:57:14 · NE</span><span>未知低频 · 340 m</span></div>
+                <div><span>02:41:02 · E</span><span>树枝断裂 · 120 m</span></div>
+                <div><span>02:18:39 · N</span><span>双足步频 · 0.74 Hz</span></div>
+              </div>
+              <button class="nf-btn nf-btn--ghost nf-btn--sm nf-btn--block" type="button" style="margin-top:12px" data-goto="signals">查看全部声纹 <span aria-hidden="true">→</span></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================ VIEW: LAMPS ============================ -->
+      <section class="view" data-view="lamps" aria-labelledby="hLamps" hidden>
+        <div class="view-head">
+          <div class="view-head__main">
+            <div class="nf-kicker">BEACON GRID · 04 UNITS</div>
+            <h1 class="nf-display nf-display--sm" id="hLamps">灯标维护</h1>
+            <p class="nf-body nf-body--dim">四盏灯沿围栏等距布置。燃油低于 25% 会自动告警；低于 10% 时灯会熄灭，那一侧的林线将不再安全。</p>
+          </div>
+          <div class="view-actions">
+            <button class="nf-btn nf-btn--ghost" type="button" data-goto="perimeter"><span class="nf-btn__text"><b>查看围栏图</b><small>PERIMETER MAP</small></span></button>
+            <button class="nf-btn nf-btn--primary" type="button" id="btnRefillAll"><span class="nf-btn__text"><b>全部重燃</b><small>RELIGHT ALL</small></span></button>
+          </div>
+        </div>
+
+        <div class="beacon-grid" id="beaconGrid">
+          <article class="nf-panel nf-panel--corners beacon-card is-lit" data-beacon-card="L1">
+            <div class="beacon-card__top"><div class="beacon-code">L1<small>WEST · 西段</small></div><span class="beacon-lamp" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M12.4 3.6l-1.2 1.2M4.8 11.2l-1.2 1.2"/></svg></span></div>
+            <div class="beacon-card__coords">63°04′18″N · 141°21′40″E · 旧岗亭</div>
+            <div class="beacon-row"><span class="k">燃油 / FUEL</span><span class="nf-mono" data-lamp-pct="L1">86%</span></div>
+            <div class="nf-bar nf-bar--ticks"><div class="nf-bar__fill" data-lamp-bar="L1" style="width:86%"></div></div>
+            <div class="beacon-row"><span class="k">状态 / STATUS</span><span class="nf-tag nf-tag--ok" data-lamp-status="L1">在线</span></div>
+            <div class="beacon-row"><span class="k">上次巡检</span><span class="nf-mono nf-mono--dim">03:05 · 周</span></div>
+            <div class="beacon-actions"><button class="nf-btn nf-btn--sm nf-btn--primary" type="button" data-relight="L1">重燃灯标</button><button class="nf-btn nf-btn--sm nf-btn--ghost" type="button" data-wick="L1">更换灯芯</button></div>
+          </article>
+          <article class="nf-panel nf-panel--corners beacon-card is-lit" data-beacon-card="L2">
+            <div class="beacon-card__top"><div class="beacon-code">L2<small>NORTH · 北段</small></div><span class="beacon-lamp" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M12.4 3.6l-1.2 1.2M4.8 11.2l-1.2 1.2"/></svg></span></div>
+            <div class="beacon-card__coords">63°05′02″N · 141°22′11″E · 河湾</div>
+            <div class="beacon-row"><span class="k">燃油 / FUEL</span><span class="nf-mono" data-lamp-pct="L2">74%</span></div>
+            <div class="nf-bar nf-bar--ticks"><div class="nf-bar__fill" data-lamp-bar="L2" style="width:74%"></div></div>
+            <div class="beacon-row"><span class="k">状态 / STATUS</span><span class="nf-tag nf-tag--ok" data-lamp-status="L2">在线</span></div>
+            <div class="beacon-row"><span class="k">上次巡检</span><span class="nf-mono nf-mono--dim">02:48 · 周</span></div>
+            <div class="beacon-actions"><button class="nf-btn nf-btn--sm nf-btn--ghost" type="button" data-relight="L2">重燃灯标</button><button class="nf-btn nf-btn--sm nf-btn--ghost" type="button" data-wick="L2">更换灯芯</button></div>
+          </article>
+          <article class="nf-panel nf-panel--corners beacon-card is-lit" data-beacon-card="L3">
+            <div class="beacon-card__top"><div class="beacon-code">L3<small>MID · 中段</small></div><span class="beacon-lamp" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M12.4 3.6l-1.2 1.2M4.8 11.2l-1.2 1.2"/></svg></span></div>
+            <div class="beacon-card__coords">63°04′44″N · 141°22′37″E · 岔路口</div>
+            <div class="beacon-row"><span class="k">燃油 / FUEL</span><span class="nf-mono" data-lamp-pct="L3">92%</span></div>
+            <div class="nf-bar nf-bar--ticks"><div class="nf-bar__fill" data-lamp-bar="L3" style="width:92%"></div></div>
+            <div class="beacon-row"><span class="k">状态 / STATUS</span><span class="nf-tag nf-tag--ok" data-lamp-status="L3">在线</span></div>
+            <div class="beacon-row"><span class="k">上次巡检</span><span class="nf-mono nf-mono--dim">03:19 · 你</span></div>
+            <div class="beacon-actions"><button class="nf-btn nf-btn--sm nf-btn--ghost" type="button" data-relight="L3">重燃灯标</button><button class="nf-btn nf-btn--sm nf-btn--ghost" type="button" data-wick="L3">更换灯芯</button></div>
+          </article>
+          <article class="nf-panel nf-panel--accent-blood nf-panel--corners beacon-card is-low" data-beacon-card="L4">
+            <div class="beacon-card__top"><div class="beacon-code">L4<small>EAST · 东段</small></div><span class="beacon-lamp" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M12.4 3.6l-1.2 1.2M4.8 11.2l-1.2 1.2"/></svg></span></div>
+            <div class="beacon-card__coords">63°04′12″N · 141°23′09″E · 断崖</div>
+            <div class="beacon-row"><span class="k">燃油 / FUEL</span><span class="nf-mono" data-lamp-pct="L4">18%</span></div>
+            <div class="nf-bar nf-bar--blood nf-bar--ticks"><div class="nf-bar__fill" data-lamp-bar="L4" style="width:18%"></div></div>
+            <div class="beacon-row"><span class="k">状态 / STATUS</span><span class="nf-tag nf-tag--danger" data-lamp-status="L4">低燃油</span></div>
+            <div class="beacon-row"><span class="k">上次巡检</span><span class="nf-mono nf-mono--dim">02:21 · 周</span></div>
+            <div class="beacon-actions"><button class="nf-btn nf-btn--sm nf-btn--primary" type="button" data-relight="L4">重燃灯标</button><button class="nf-btn nf-btn--sm nf-btn--ghost" type="button" data-wick="L4">更换灯芯</button></div>
+          </article>
+        </div>
+
+        <div class="nf-panel log-card">
+          <div class="nf-panel__head"><div class="nf-panel__title"><span>MAINTENANCE LOG</span><b>维护记录</b></div><span class="nf-mono nf-mono--dim">LAST 24 H</span></div>
+          <div class="nf-table-wrap"><table class="nf-table"><thead><tr><th>时间</th><th>灯标</th><th>动作</th><th>执行人</th><th>备注</th></tr></thead>
+            <tbody id="maintLog">
+              <tr><td class="num">03:19</td><td><b>L3</b></td><td>补充燃油</td><td>你</td><td>92% · 灯芯状态良好</td></tr>
+              <tr><td class="num">03:05</td><td><b>L1</b></td><td>巡检</td><td>周</td><td>86% · 玻璃罩有水汽</td></tr>
+              <tr><td class="num">02:48</td><td><b>L2</b></td><td>巡检</td><td>周</td><td>74% · 围栏线正常</td></tr>
+              <tr><td class="num">02:21</td><td><b>L4</b></td><td>巡检</td><td>周</td><td>18% · 备用灯芯缺失一盒</td></tr>
+            </tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <!-- ============================ VIEW: PERIMETER ============================ -->
+      <section class="view" data-view="perimeter" aria-labelledby="hPerim" hidden>
+        <div class="view-head">
+          <div class="view-head__main">
+            <div class="nf-kicker">PERIMETER 04 · 1.2 KM</div>
+            <h1 class="nf-display nf-display--sm" id="hPerim">围栏巡检</h1>
+            <p class="nf-body nf-body--dim">围栏沿山脊与河道铺设，共 34 根立柱。东段 E-07 至 E-08 连续两根松动，今夜需要人工加固。</p>
+          </div>
+          <div class="view-actions"><button class="nf-btn nf-btn--ghost" type="button" data-goto="overview"><span class="nf-btn__text"><b>返回总览</b><small>OVERVIEW</small></span></button><button class="nf-btn nf-btn--primary" type="button" id="btnMarkPatrol"><span class="nf-btn__text"><b>完成本轮巡检</b><small>COMPLETE PATROL</small></span></button></div>
+        </div>
+        <div class="perim-grid">
+          <div class="nf-panel nf-panel--corners">
+            <div class="nf-panel__head"><div class="nf-panel__title"><span>PERIMETER 04 · TOPO</span><b>北岭 04 区 · 围栏地形</b></div><span class="nf-tag nf-tag--info">LIVE</span></div>
+            <div class="perim-map-wrap"><canvas id="perimMap" role="img" aria-label="北岭 04 区围栏地形图"></canvas></div>
+            <div class="nf-panel__foot" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>NORTH RIDGE · 1:12,000 · 等高线 20 m</span><span>34 POSTS · 4 BEACONS · 2 SECTORS FLAGGED</span></div>
+          </div>
+          <div class="nf-stack" style="--gap:14px">
+            <div class="nf-panel">
+              <div class="nf-panel__head"><div class="nf-panel__title"><span>ZONE INTEGRITY</span><b>分区完整度</b></div><span class="nf-mono nf-mono--dim">86% AVG</span></div>
+              <div class="nf-panel__body" style="padding-top:4px">
+                <div class="zone-list">
+                  <div class="zone-row"><div class="zone-top"><span class="zone-name">北段 · 河湾</span><span class="nf-tag nf-tag--ok">完好</span></div><div class="nf-bar"><div class="nf-bar__fill" style="width:94%"></div></div><div class="nf-row" style="justify-content:space-between"><span class="nf-small">9 根立柱 · 03:05 巡检</span><span class="nf-mono">94%</span></div></div>
+                  <div class="zone-row"><div class="zone-top"><span class="zone-name">西段 · 旧岗亭</span><span class="nf-tag nf-tag--ok">完好</span></div><div class="nf-bar"><div class="nf-bar__fill" style="width:91%"></div></div><div class="nf-row" style="justify-content:space-between"><span class="nf-small">8 根立柱 · 02:48 巡检</span><span class="nf-mono">91%</span></div></div>
+                  <div class="zone-row"><div class="zone-top"><span class="zone-name">东段 · 断崖</span><span class="nf-tag nf-tag--danger">需加固</span></div><div class="nf-bar nf-bar--blood"><div class="nf-bar__fill" style="width:68%"></div></div><div class="nf-row" style="justify-content:space-between"><span class="nf-small">E-07 / E-08 松动 · 02:21 巡检</span><span class="nf-mono nf-mono--dim">68%</span></div></div>
+                  <div class="zone-row"><div class="zone-top"><span class="zone-name">南段 · 林线</span><span class="nf-tag nf-tag--warn">低能见度</span></div><div class="nf-bar nf-bar--teal"><div class="nf-bar__fill" style="width:86%"></div></div><div class="nf-row" style="justify-content:space-between"><span class="nf-small">9 根立柱 · 02:10 巡检</span><span class="nf-mono">86%</span></div></div>
+                </div>
+              </div>
+            </div>
+            <div class="nf-panel nf-panel--accent-teal nf-panel--pad">
+              <div class="nf-eyebrow" style="margin-bottom:8px"><b>FIELD NOTE</b> 巡检提醒</div>
+              <p class="nf-quote" style="font-size:14px">「灯灭的那一侧，不要停留。」</p>
+              <p class="nf-small" style="margin-top:8px">东段围栏与 L4 灯标相邻。若 L4 熄灭，先点亮它，再加固 E-07 / E-08；不要在黑暗中弯腰作业。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================ VIEW: SIGNALS ============================ -->
+      <section class="view" data-view="signals" aria-labelledby="hSignals" hidden>
+        <div class="view-head">
+          <div class="view-head__main">
+            <div class="nf-kicker">ACOUSTIC LOG · CH 03 · 18:40 → 03:42</div>
+            <h1 class="nf-display nf-display--sm" id="hSignals">声纹采样</h1>
+            <p class="nf-body nf-body--dim">林线外的低频无法匹配任何已知物种。别回应它，记录方位与时间，然后回到灯下。</p>
+          </div>
+          <div class="view-actions"><button class="nf-btn nf-btn--ghost" type="button" data-listen aria-pressed="false" id="btnListen"><span class="wave-bars" data-wave aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="nf-btn__text"><b>监听 CH 03</b><small>LISTEN / MUTE</small></span></button><button class="nf-btn nf-btn--primary" type="button" data-goto="lamps"><span class="nf-btn__text"><b>前往灯标</b><small>BEACON GRID</small></span></button></div>
+        </div>
+        <div class="sig-grid">
+          <div class="nf-panel nf-panel--corners">
+            <div class="nf-panel__head"><div class="nf-panel__title"><span>SPECTROGRAM · 02:57:14</span><b>低频声纹 · 340 m NE</b></div><span class="nf-tag nf-tag--warn">未识别</span></div>
+            <div class="nf-panel__body">
+              <div class="sig-chart"><canvas id="sigChart" role="img" aria-label="声纹频率强度随时间变化的折线图"></canvas></div>
+              <div class="nf-row" style="justify-content:space-between;gap:10px;margin-top:8px"><span class="nf-label">FREQUENCY 18–140 HZ</span><span class="nf-mono">PEAK 41 HZ · CONFIDENCE 62%</span></div>
+            </div>
+            <div class="nf-panel__foot"><div class="map-legend"><span><i class="teal"></i>通道 03</span><span><i style="background:#c4432f"></i>环境噪声</span></div><span>采样窗口 6.0 s · 采样率 4 kHz</span></div>
+          </div>
+          <div class="nf-panel">
+            <div class="nf-panel__head"><div class="nf-panel__title"><span>SIGNAL INDEX</span><b>记录列表</b></div><span class="nf-mono nf-mono--dim">12 EVENTS</span></div>
+            <div class="nf-panel__body" style="padding:2px 16px 8px">
+              <div class="sig-list">
+                <div class="sig-item"><span class="sig-item__t">02:57</span><div class="sig-item__m"><b>未知低频 · 340 m NE</b><span>41 Hz · 置信度 62% · CH 03</span></div><span class="nf-tag nf-tag--warn">未识别</span></div>
+                <div class="sig-item"><span class="sig-item__t">02:41</span><div class="sig-item__m"><b>树枝断裂 · 120 m E</b><span>频闪脉冲 · 置信度 91% · CH 02</span></div><span class="nf-tag nf-tag--plain">环境</span></div>
+                <div class="sig-item"><span class="sig-item__t">02:18</span><div class="sig-item__m"><b>双足步频 · 0.74 Hz</b><span>近距中频 · 置信度 48% · CH 03</span></div><span class="nf-tag nf-tag--danger">留意</span></div>
+                <div class="sig-item"><span class="sig-item__t">01:52</span><div class="sig-item__m"><b>水域涟漪 · 90 m S</b><span>宽频噪声 · 置信度 77% · CH 01</span></div><span class="nf-tag nf-tag--plain">环境</span></div>
+                <div class="sig-item"><span class="sig-item__t">01:31</span><div class="sig-item__m"><b>远距低鸣 · 720 m N</b><span>33 Hz · 置信度 24% · CH 03</span></div><span class="nf-tag nf-tag--plain">弱信号</span></div>
+              </div>
+            </div>
+            <div class="nf-panel__foot"><span>记录会在交班后归档。未知声纹请勿标注为已识别物种。</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================ VIEW: ARCHIVE ============================ -->
+      <section class="view" data-view="archive" aria-labelledby="hArchive" hidden>
+        <div class="view-head">
+          <div class="view-head__main">
+            <div class="nf-kicker">ARCHIVE · 12 RECORDS · LOCAL ONLY</div>
+            <h1 class="nf-display nf-display--sm" id="hArchive">值班档案</h1>
+            <p class="nf-body nf-body--dim">记录留在这一台设备上。交接的人会先看你的最后一条，再看灯。</p>
+          </div>
+          <div class="view-actions"><a class="nf-btn nf-btn--ghost" href="expedition-landing.html#notes">值班手册 <span aria-hidden="true">↗</span></a></div>
+        </div>
+        <div class="archive-tools">
+          <label class="nf-sr-only" for="archiveSearch">搜索档案</label>
+          <input class="nf-input" id="archiveSearch" type="search" placeholder="搜索标题、摘要或编号…" autocomplete="off">
+          <span class="nf-tag nf-tag--plain" id="archiveCount">6 / 6 条</span>
+          <span class="nf-spacer"></span>
+          <span class="nf-label">SORT · NEWEST</span>
+        </div>
+        <div class="archive-grid" id="archiveGrid">
+          <article class="nf-panel nf-panel--pad archive-card" data-search="灯标维护记录 L-04 燃油 灯芯 东段">
+            <div class="archive-card__meta"><span class="nf-index">ARC-041</span><span class="nf-tag nf-tag--warn">维护</span></div>
+            <h3 class="nf-h4">L4 灯标 · 燃油异常记录</h3>
+            <p>02:21 巡检时发现燃油仅余 18%，备用灯芯少一盒。东段围栏 E-07 / E-08 出现松动，建议在 03:30 前完成重燃与加固。</p>
+            <div class="archive-card__foot"><span class="nf-mono nf-mono--dim">02:21 · 周</span><button class="nf-btn nf-btn--sm nf-btn--ghost" type="button" data-open-archive="L4 灯标 · 燃油异常记录">打开档案</button></div>
+          </article>
+          <article class="nf-panel nf-panel--pad archive-card" data-search="风暴日志 气象 阵风 能见度 18:40">
+            <div class="archive-card__meta"><span class="nf-index">ARC-040</span><span class="nf-tag nf-tag--danger">气象</span></div>
+            <h3 class="nf-h4">风暴“海伦” · 路径修正</h3>
+            <p>18:40 登陆北岭，阵风 42 km/h，能见度 80 m 并持续下降。预计 04:30 后减弱；在此之前不要离开灯标可视范围超过 80 m。</p>
+            <div class="archive-card__foot"><span class="nf-mono nf-mono--dim">18:40 · 自动</span><button class="nf-btn nf-btn--sm nf-btn--ghost" type="button" data-open-archive="风暴“海伦” · 路径修正">打开档案</button></div>
+          </article>
+          <article class="nf-panel nf-panel--pad archive-card" data-search="声纹 低频 41Hz 林线 NE 未知">
+            <div class="archive-card__meta"><span class="nf-index">ARC-039</span><span class="nf-tag nf-tag--info">声纹</span></div>
+            <h3 class="nf-h4">林线外 · 41 Hz 低频</h3>
+            <p>连续 6 秒、间隔 4.2 秒的重复低频。与已知物种库匹配度低于 20%。不要靠近，不要回应；仅记录方位与时间。</p>
+            <div class="archive-card__foot"><span class="nf-mono nf-mono--dim">02:57 · 自动</span><button class="nf-btn nf-btn--sm nf-btn--ghost" type="button" data-open-archive="林线外 · 41 Hz 低频">打开档案</button></div>
+          </article>
+          <article class="nf-panel nf-panel--pad archive-card" data-search="交接 白班 周 灯芯 北岭">
+            <div class="archive-card__meta"><span class="nf-index">ARC-038</span><span class="nf-tag nf-tag--plain">交接</span></div>
+            <h3 class="nf-h4">白班交接备忘 · 周</h3>
+            <p>四盏灯都已点亮；L4 的灯芯盒少了一盒，可能是上次巡检落在断崖下面。北段河湾的水位比昨天高了一截。</p>
+            <div class="archive-card__foot"><span class="nf-mono nf-mono--dim">18:30 · 周</span><button class="nf-btn nf-btn--sm nf-btn--ghost" type="button" data-open-archive="白班交接备忘 · 周">打开档案</button></div>
+          </article>
+          <article class="nf-panel nf-panel--pad archive-card" data-search="围栏 东段 E-07 E-08 立柱 松动">
+            <div class="archive-card__meta"><span class="nf-index">ARC-037</span><span class="nf-tag nf-tag--warn">围栏</span></div>
+            <h3 class="nf-h4">东段 E-07 / E-08 · 立柱倾斜</h3>
+            <p>张力读数 −14%。两根立柱底部土壤被雨水掏空，需要从断崖侧打入地锚；在没有灯的情况下不要靠近作业。</p>
+            <div class="archive-card__foot"><span class="nf-mono nf-mono--dim">02:21 · 周</span><button class="nf-btn nf-btn--sm nf-btn--ghost" type="button" data-open-archive="东段 E-07 / E-08 · 立柱倾斜">打开档案</button></div>
+          </article>
+          <article class="nf-panel nf-panel--pad archive-card" data-search="电台 码头 中继 林岚 失联 03:12">
+            <div class="archive-card__meta"><span class="nf-index">ARC-036</span><span class="nf-tag nf-tag--info">电台</span></div>
+            <h3 class="nf-h4">码头中继 · 03:12 语音残片</h3>
+            <p>四秒语音：「北岭，这里是码头。灯还亮着吗？」随后断开。03:08 同频段有无法辨认的回声，像是很远的地方传来的应答。</p>
+            <div class="archive-card__foot"><span class="nf-mono nf-mono--dim">03:12 · 自动</span><button class="nf-btn nf-btn--sm nf-btn--ghost" type="button" data-open-archive="码头中继 · 03:12 语音残片">打开档案</button></div>
+          </article>
+        </div>
+        <div class="archive-empty" id="archiveEmpty"><div class="nf-index">NO RECORD FOUND</div><p class="nf-body nf-body--dim" style="margin-top:8px">没有匹配的档案。换一个关键词试试，或清除搜索。</p></div>
+      </section>
+
+      <!-- ============================ VIEW: SETTINGS ============================ -->
+      <section class="view" data-view="settings" aria-labelledby="hSettings" hidden>
+        <div class="view-head">
+          <div class="view-head__main">
+            <div class="nf-kicker">PREFERENCES · LOCAL ONLY</div>
+            <h1 class="nf-display nf-display--sm" id="hSettings">值班设置</h1>
+            <p class="nf-body nf-body--dim">设置只保存在这台设备。下一次接班时，它们还会在这里。</p>
+          </div>
+          <div class="view-actions"><button class="nf-btn nf-btn--primary" type="button" id="btnSaveSettings"><span class="nf-btn__text"><b>保存设置</b><small>SAVE PREFERENCES</small></span></button></div>
+        </div>
+        <div class="settings-grid">
+          <div class="nf-panel nf-panel--pad">
+            <div class="nf-eyebrow" style="margin-bottom:6px"><b>DISPLAY &amp; FEEDBACK</b> 显示与反馈</div>
+            <div class="set-row"><div class="set-row__txt"><b>夜视模式 / Dimmed UI</b><span>压低界面亮度，适合完全黑暗的值班室。</span></div><label class="nf-switch"><input type="checkbox" id="setNight"><span class="nf-sr-only">夜视模式</span></label></div>
+            <div class="set-row"><div class="set-row__txt"><b>降低动效 / Reduce motion</b><span>关闭扫描线与行内动画，仅保留必要的状态变化。</span></div><label class="nf-switch"><input type="checkbox" id="setReduce"><span class="nf-sr-only">降低动效</span></label></div>
+            <div class="set-row"><div class="set-row__txt"><b>告警提示 / Alert chime</b><span>有新的高等级告警时，在页面右上角闪烁红点。</span></div><label class="nf-switch"><input type="checkbox" id="setChime" checked><span class="nf-sr-only">告警提示</span></label></div>
+            <div class="set-row"><div class="set-row__txt"><b>界面音量 / UI volume</b><span>仅影响告警与按钮提示音的响度。</span></div><div style="display:flex;align-items:center;gap:10px;min-width:150px"><input type="range" id="setVolume" min="0" max="100" value="65" style="accent-color:var(--nf-amber);width:100%"><span class="nf-mono" id="setVolumeVal">65%</span></div></div>
+          </div>
+          <div class="nf-stack" style="--gap:14px">
+            <div class="nf-panel nf-panel--pad">
+              <div class="nf-eyebrow" style="margin-bottom:12px"><b>SHIFT HANDOVER</b> 交接偏好</div>
+              <label class="nf-field" style="margin-bottom:12px"><span class="nf-field__label">默认值守站点</span><select class="nf-select" id="setStation"><option>北岭 04 · 灯标线</option><option>南湾 02 · 码头中继</option><option>东段 07 · 旧围栏</option></select></label>
+              <label class="nf-field"><span class="nf-field__label">交班摘要模板</span><textarea class="nf-textarea" id="setTemplate" style="min-height:86px">灯还亮着，人回来了。／灯标状态：____／围栏：____／异常声音：____</textarea><span class="nf-field__hint">下次导出值班记录时，会用这段文字作为开头。</span></label>
+            </div>
+            <div class="nf-panel nf-panel--accent-teal nf-panel--pad">
+              <div class="nf-eyebrow" style="margin-bottom:8px"><b>SYSTEM</b> 系统信息</div>
+              <dl style="margin:0"><div class="nf-kv"><dt>终端 / TERMINAL</dt><dd class="nf-mono nf-mono--dim">BOREAL-OPS-04</dd></div><div class="nf-kv"><dt>版本 / BUILD</dt><dd class="nf-mono nf-mono--dim">1.0.0 · NIGHTFALL KIT</dd></div><div class="nf-kv"><dt>上行 / UPLINK</dt><dd class="nf-mono">03 · 12 KB/S</dd></div><div class="nf-kv"><dt>本地记录</dt><dd class="nf-mono nf-mono--dim" id="localRecordState">未保存</dd></div></dl>
+              <p class="nf-small" style="margin-top:10px">卡带里存着 1998–2026 年的值班记录。别把任何东西带上山。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-foot">
+      <span>BOREAL OPS · S-04 · FICTIONAL FIELD CONSOLE</span>
+      <span>LOCAL ONLY · 0 TRACKERS · 0 EXTERNAL ASSETS</span>
+      <span><a href="index.html">NIGHTFALL ART STYLE DEMOS</a></span>
+    </footer>
+  </div>
+</div>
+
+<!-- ============================ EXPORT DIALOG ============================ -->
+<dialog class="nf-dialog" id="exportDialog" aria-labelledby="exportTitle">
+  <div class="nf-dialog__head">
+    <div class="nf-stack" style="gap:4px"><div class="nf-eyebrow"><b>EXPORT LOG</b> 值班记录</div><h3 class="nf-h3" id="exportTitle">北岭 04 · 夜间值班摘要</h3></div>
+    <button class="nf-icon-btn" type="button" id="closeExport" aria-label="关闭">✕</button>
+  </div>
+  <div class="nf-dialog__body">
+    <p class="nf-body nf-body--dim">以下内容由当前页面状态即时生成，可下载为 <span class="nf-mono">.txt</span> 文件（不上传）。</p>
+    <div class="export-log" id="exportPreview"></div>
+    <p class="nf-small">提示：交接时请确认 L4 灯标与东段围栏状态。</p>
+  </div>
+  <div class="nf-dialog__foot">
+    <button class="nf-btn nf-btn--ghost" type="button" id="cancelExport">关闭</button>
+    <button class="nf-btn nf-btn--primary" type="button" id="downloadExport"><span class="nf-btn__text"><b>下载值班记录</b><small>DOWNLOAD .TXT</small></span></button>
+  </div>
+</dialog>
+
+<script src="../assets/nightfall-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+
+  /* ------------------------------ state ------------------------------ */
+  var lamps = { L1: { fuel: 86, pos: '西段 · 旧岗亭' }, L2: { fuel: 74, pos: '北段 · 河湾' }, L3: { fuel: 92, pos: '中段 · 岔路口' }, L4: { fuel: 18, pos: '东段 · 断崖' } };
+  var viewNames = { overview: '夜间态势总览', lamps: '灯标维护', perimeter: '围栏巡检', signals: '声纹采样', archive: '值班档案', settings: '值班设置' };
+  var currentView = 'overview';
+  var maps = {};
+  var charts = {};
+  // Fictional clock: station time 03:42:18 → dawn 06:00 (remaining 02:17:42).
+  var clockSec = 3 * 3600 + 42 * 60 + 18;
+  var DAWN_SEC = 6 * 3600;
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtClock(s) { return pad2(Math.floor(s / 3600)) + ':' + pad2(Math.floor((s % 3600) / 60)) + ':' + pad2(s % 60); }
+  function fictionalNow() { return fmtClock(Math.min(clockSec, DAWN_SEC)).slice(0, 5); }
+
+  /* ------------------------------ map ------------------------------ */
+  function ensureMap(id) {
+    if (maps[id]) return;
+    var cv = document.getElementById(id);
+    if (!cv || !cv.clientWidth) return;
+    maps[id] = Nightfall.mountMap(cv, { seed: id === 'perimMap' ? 612 : 604 });
+  }
+  ensureMap('opsMap');
+
+  function drawMiniAcoustic() {
+    var cv = $('#miniAcoustic');
+    if (!cv || !cv.clientWidth) return;
+    Nightfall.chart(cv, [[12, 18, 14, 26, 22, 41, 30, 38, 24, 18, 22, 14]], { colors: ['#6fb0a0'], fill: true, min: 0, max: 48 });
+  }
+  function drawSigChart() {
+    var cv = $('#sigChart');
+    if (!cv || !cv.clientWidth) return;
+    Nightfall.chart(cv, [
+      [8, 11, 9, 24, 43, 39, 46, 34, 28, 38, 30, 22, 18, 20, 14, 11, 17, 12, 9, 10],
+      [6, 8, 9, 9, 10, 12, 9, 11, 13, 9, 12, 11, 9, 8, 11, 10, 9, 8, 9, 7]
+    ], { colors: ['#6fb0a0', '#c4432f'], labels: ['0s', '1s', '2s', '3s', '4s', '5s', '6s'], min: 0, max: 50 });
+  }
+
+  /* ------------------------------ lamps ------------------------------ */
+  function onlineCount() {
+    var n = 0;
+    Object.keys(lamps).forEach(function (k) { if (lamps[k].fuel >= 25) n += 1; });
+    return n;
+  }
+  function renderLamps() {
+    var online = onlineCount();
+    $$('[data-kpi-online]').forEach(function (el) { el.textContent = '0' + online; });
+    var note = $('[data-kpi-online-note]');
+    if (note) note.textContent = online >= 4 ? '全部在线 · 巡检已完成' : 'L4 低燃油 · 18:52';
+    $$('[data-side="online"]').forEach(function (el) { el.textContent = online + '/4'; });
+    Object.keys(lamps).forEach(function (id) {
+      var f = lamps[id].fuel;
+      var low = f < 25;
+      var dead = f < 10;
+      var pct = Math.round(f);
+      $$('[data-lamp-bar="' + id + '"]').forEach(function (el) { el.style.width = pct + '%'; });
+      $$('[data-lamp-pct="' + id + '"]').forEach(function (el) { el.textContent = pct + '%'; });
+      $$('[data-lamp-status="' + id + '"]').forEach(function (el) {
+        el.textContent = dead ? '已熄灭' : low ? '低燃油' : '在线';
+        el.className = 'nf-tag ' + (dead ? 'nf-tag--danger' : low ? 'nf-tag--danger' : 'nf-tag--ok');
+      });
+      $$('[data-lamp-dot="' + id + '"]').forEach(function (el) { el.className = 'lamp-dot' + (dead ? ' is-off' : low ? ' is-warn' : ''); });
+      $$('[data-beacon-card="' + id + '"]').forEach(function (card) {
+        card.classList.toggle('is-lit', !dead);
+        card.classList.toggle('is-low', low);
+      });
+      $$('[data-relight="' + id + '"]').forEach(function (btn) {
+        if (btn.closest('.beacon-card')) {
+          btn.disabled = f >= 98;
+          btn.classList.toggle('nf-btn--primary', low || dead);
+          btn.classList.toggle('nf-btn--ghost', !low && !dead);
+          btn.textContent = f >= 98 ? '已重燃' : '重燃灯标';
+        } else if (f >= 98) { btn.disabled = true; btn.textContent = '已重燃'; }
+      });
+    });
+  }
+  function relight(id, viaWick) {
+    var L = lamps[id];
+    if (!L) return;
+    if (L.fuel >= 98 && !viaWick) { Nightfall.toast(id + ' 灯标状态良好，无需重燃。', { title: 'NO ACTION', ttl: 2200 }); return; }
+    L.fuel = viaWick ? Math.min(100, L.fuel + 30) : 100;
+    renderLamps();
+    Nightfall.toast(id + ' 已' + (viaWick ? '更换灯芯并补充燃油' : '重燃') + '，燃油 ' + Math.round(L.fuel) + '%。' + (onlineCount() >= 4 ? '四盏灯全部在线。' : ''), { title: 'BEACON ' + id + ' · ' + (viaWick ? 'WICK REPLACED' : 'RELIT'), ttl: 3600 });
+    // feed + maintenance log
+    var feed = $('#incidentFeed');
+    if (feed) {
+      var item = document.createElement('div'); item.className = 'nf-feed__item';
+      item.innerHTML = '<span class="nf-feed__time">' + nowShort() + '</span><div class="nf-feed__body"><div class="nf-feed__title">' + id + ' 灯标 · 已' + (viaWick ? '更换灯芯' : '重新点燃') + ' <span class="nf-tag nf-tag--ok">已处理</span></div><div class="nf-feed__desc">燃油 ' + Math.round(L.fuel) + '% · 由值班观察员现场处理。</div></div>';
+      feed.insertBefore(item, feed.firstChild);
+    }
+    var log = $('#maintLog');
+    if (log) {
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td class="num">' + nowShort() + '</td><td><b>' + id + '</b></td><td>' + (viaWick ? '更换灯芯' : '补充燃油') + '</td><td>你</td><td>' + Math.round(L.fuel) + '% · ' + (viaWick ? '灯芯已更换' : '灯标重新点燃') + '</td>';
+      log.insertBefore(tr, log.firstChild);
+    }
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('[data-relight]') : null;
+    if (t) { relight(t.getAttribute('data-relight'), false); return; }
+    var w = e.target.closest ? e.target.closest('[data-wick]') : null;
+    if (w) { relight(w.getAttribute('data-wick'), true); return; }
+  });
+  var refillAll = $('#btnRefillAll');
+  if (refillAll) refillAll.addEventListener('click', function () {
+    Object.keys(lamps).forEach(function (k) { lamps[k].fuel = 100; });
+    renderLamps();
+    Nightfall.toast('四盏灯标已全部重燃，围栏线恢复完整照明。', { title: 'ALL BEACONS RELIT', ttl: 3200 });
+  });
+
+  /* ------------------------------ navigation ------------------------------ */
+  function setView(name) {
+    if (!viewNames[name]) name = 'overview';
+    currentView = name;
+    $$('.view').forEach(function (s) { s.hidden = s.dataset.view !== name; });
+    $$('#sideNav [data-view]').forEach(function (b) {
+      var on = b.dataset.view === name;
+      b.classList.toggle('is-active', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    var crumb = $('#crumbCurrent');
+    if (crumb) crumb.textContent = viewNames[name];
+    var main = $('#appMain');
+    try { window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' }); } catch (err) { window.scrollTo(0, 0); }
+    if (name === 'perimeter') setTimeout(function () { ensureMap('perimMap'); }, 30);
+    if (name === 'signals') setTimeout(drawSigChart, 40);
+    if (name === 'overview') { setTimeout(function () { if (maps.opsMap) { /* already live */ } drawMiniAcoustic(); }, 40); }
+    if (name === 'archive') setTimeout(function () { var el = $('#archiveGrid'); if (el) el.scrollIntoView({ block: 'nearest' }); }, 10);
+  }
+  $$('#sideNav [data-view]').forEach(function (b) { b.addEventListener('click', function () { setView(b.dataset.view); }); });
+  document.addEventListener('click', function (e) {
+    var g = e.target.closest ? e.target.closest('[data-goto]') : null;
+    if (g) { setView(g.getAttribute('data-goto')); return; }
+    var b = e.target.closest ? e.target.closest('[data-open-archive]') : null;
+    if (b) { Nightfall.toast('已打开档案《' + b.getAttribute('data-open-archive') + '》。完整内容仅保存在本地卡带中。', { title: 'ARCHIVE OPENED', ttl: 3000 }); return; }
+    var l = e.target.closest ? e.target.closest('[data-listen]') : null;
+    if (l) {
+      var on = l.getAttribute('aria-pressed') !== 'true';
+      l.setAttribute('aria-pressed', on ? 'true' : 'false');
+      var wave = l.querySelector('[data-wave]');
+      if (wave) wave.classList.toggle('is-live', on);
+      var label = l.querySelector('.nf-btn__text b');
+      if (label) label.textContent = on ? '停止监听' : '监听 CH 03';
+      Nightfall.toast(on ? '正在监听 CH 03 · 耳机模式已开启。' : '已停止监听 CH 03。', { title: on ? 'CH 03 LIVE' : 'CH 03 MUTED', kind: 'teal', ttl: 2200 });
+      return;
+    }
+  });
+
+  /* ------------------------------ export ------------------------------ */
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function nowShort() { return fictionalNow(); }
+  function buildLogText() {
+    var lines = [];
+    lines.push('BOREAL FIELD STATION · 北境观测站 · 值班记录');
+    lines.push('北岭 04 区 / NIGHT SHIFT 18:40 → 06:00');
+    lines.push('值班时钟：' + fmtClock(clockSec) + ' · 距天亮 ' + fmtClock(Math.max(0, DAWN_SEC - clockSec)));
+    lines.push('导出时间（本机）：' + new Date().toISOString());
+    lines.push('值班员：值班观察员（YOU）');
+    lines.push('');
+    lines.push('── 灯标状态 ──');
+    Object.keys(lamps).forEach(function (k) {
+      var f = Math.round(lamps[k].fuel);
+      lines.push(k + ' · ' + lamps[k].pos + ' · 燃油 ' + f + '% · ' + (f < 10 ? '已熄灭' : f < 25 ? '低燃油' : '在线'));
+    });
+    lines.push('');
+    lines.push('── 围栏 ──');
+    lines.push('完整度 86% · 东段 E-07 / E-08 立柱松动 · 其余区段完好');
+    lines.push('');
+    lines.push('── 声纹 ──');
+    lines.push('02:57 未知低频 41 Hz · 340 m NE · 置信度 62% · 未识别');
+    lines.push('03:12 码头中继失联 · 语音残片已归档');
+    lines.push('');
+    lines.push('── 交班备注 ──');
+    var tpl = $('#setTemplate');
+    lines.push(tpl ? tpl.value : '灯还亮着，人回来了。');
+    return lines.join('\n');
+  }
+  function openExport() {
+    var dlg = $('#exportDialog');
+    if (!dlg) return;
+    var pre = $('#exportPreview');
+    if (pre) pre.textContent = buildLogText();
+    if (dlg.showModal) dlg.showModal();
+  }
+  var btnExport = $('#btnExport');
+  if (btnExport) btnExport.addEventListener('click', openExport);
+  var dlg = $('#exportDialog');
+  if (dlg) {
+    $('#closeExport').addEventListener('click', function () { dlg.close(); });
+    $('#cancelExport').addEventListener('click', function () { dlg.close(); });
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+    $('#downloadExport').addEventListener('click', function () {
+      var text = buildLogText();
+      try {
+        var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'boreal-duty-log-04.txt';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1500);
+      } catch (err) { /* ignore */ }
+      dlg.close();
+      Nightfall.toast('值班记录已生成并开始下载：boreal-duty-log-04.txt', { title: 'EXPORT READY', ttl: 3600 });
+      var st = $('#localRecordState'); if (st) st.textContent = '已记录 · ' + nowShort();
+    });
+  }
+  var btnPatrol = $('#btnPatrol');
+  if (btnPatrol) btnPatrol.addEventListener('click', function () {
+    Nightfall.toast('巡检任务已派发：东段 E-07 / E-08 · 预计 8 分钟。', { title: 'PATROL DISPATCHED', ttl: 3000 });
+    setView('perimeter');
+  });
+
+  /* ------------------------------ archive search ------------------------------ */
+  var archSearch = $('#archiveSearch');
+  if (archSearch) {
+    var cards = $$('#archiveGrid .archive-card');
+    archSearch.addEventListener('input', function () {
+      var q = archSearch.value.trim().toLowerCase();
+      var shown = 0;
+      cards.forEach(function (c) {
+        var hay = (c.dataset.search + ' ' + c.textContent).toLowerCase();
+        var ok = !q || hay.indexOf(q) !== -1;
+        c.hidden = !ok;
+        if (ok) shown += 1;
+      });
+      var cnt = $('#archiveCount'); if (cnt) cnt.textContent = shown + ' / ' + cards.length + ' 条';
+      var empty = $('#archiveEmpty'); if (empty) empty.classList.toggle('is-on', shown === 0);
+    });
+  }
+
+  /* ------------------------------ settings ------------------------------ */
+  var setVolume = $('#setVolume');
+  if (setVolume) setVolume.addEventListener('input', function () { var v = $('#setVolumeVal'); if (v) v.textContent = setVolume.value + '%'; });
+  var setReduce = $('#setReduce');
+  if (setReduce) setReduce.addEventListener('change', function () { document.documentElement.classList.toggle('nf-reduce', setReduce.checked); });
+  var setNight = $('#setNight');
+  if (setNight) setNight.addEventListener('change', function () { document.body.classList.toggle('app-dim', setNight.checked); });
+  var btnSaveSettings = $('#btnSaveSettings');
+  if (btnSaveSettings) btnSaveSettings.addEventListener('click', function () {
+    var st = $('#localRecordState'); if (st) st.textContent = '已保存 · ' + nowShort();
+    Nightfall.toast('值班设置已保存到本地。夜视模式：' + (setNight && setNight.checked ? '开' : '关') + ' · 降低动效：' + (setReduce && setReduce.checked ? '开' : '关') + '。', { title: 'PREFERENCES SAVED', ttl: 3200 });
+  });
+
+  /* ------------------------------ misc ------------------------------ */
+  var bell = $('#btnBell');
+  if (bell) bell.addEventListener('click', function () {
+    Nightfall.toast('3 条新告警：东段围栏松动、L4 低燃油、码头中继失联。', { title: 'ALERTS · 03 NEW', kind: 'danger', ttl: 3400 });
+  });
+  var gs = $('#globalSearch');
+  if (gs) gs.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      var q = gs.value.trim(); if (!q) return;
+      setView('archive');
+      setTimeout(function () { var a = $('#archiveSearch'); if (a) { a.value = q; a.dispatchEvent(new Event('input')); a.focus(); } }, 60);
+    }
+  });
+
+  /* ------------------------------ clock ------------------------------ */
+  function tick() {
+    clockSec = Math.min(DAWN_SEC, clockSec + 1);
+    var c = $('#shiftClock'); if (c) c.innerHTML = fmtClock(clockSec) + '<small>STATION TIME</small>';
+    $$('[data-kpi-dawn]').forEach(function (el) { el.textContent = fmtClock(Math.max(0, DAWN_SEC - clockSec)); });
+  }
+  function initClock() {
+    var c = $('#shiftClock'); if (c) c.innerHTML = fmtClock(clockSec) + '<small>STATION TIME</small>';
+    $$('[data-kpi-dawn]').forEach(function (el) { el.textContent = fmtClock(Math.max(0, DAWN_SEC - clockSec)); });
+  }
+  initClock();
+  setInterval(tick, 1000);
+
+  /* ------------------------------ redraws ------------------------------ */
+  drawMiniAcoustic();
+  renderLamps();
+  var rt = 0;
+  window.addEventListener('resize', function () {
+    window.clearTimeout(rt);
+    rt = window.setTimeout(function () { drawMiniAcoustic(); if (currentView === 'signals') drawSigChart(); }, 220);
+  });
+  // keep the map alive when returning to overview after resize / font load
+  setTimeout(function () { ensureMap('opsMap'); drawMiniAcoustic(); }, 500);
+})();
+</script>
+</body>
+</html>

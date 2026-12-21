@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="zh-CN" class="nf-html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>北境观测站 · BOREAL NIGHTWATCH</title>
+<meta name="description" content="Nightfall 画风示例：雨夜电影感野外档案落地页。">
+<link rel="stylesheet" href="../assets/nightfall.css">
+<style>
+  /* page-specific composition only — every colour/type/panel comes from nightfall.css */
+  .nf-hero { display: block; }
+  .hero-top { position: absolute; top: 0; left: 0; right: 0; z-index: 12; }
+  .hero-top .nf-wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 78px; }
+  .hero-inner { position: relative; z-index: 5; padding-top: clamp(96px, 13vh, 128px); padding-bottom: clamp(48px, 9vh, 88px); }
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 1.16fr) minmax(0, 0.84fr); gap: 24px; align-items: end; min-height: min(630px, 67vh); }
+  .hero-kicker { margin-bottom: 4px; }
+  .hero h1 { margin: 6px 0 0; }
+  .hero-en { margin-top: 10px; }
+  .hero-lede { margin-top: 6px; max-width: 34em; }
+  .hero-actions { margin-top: 22px; }
+  .hero-meta { display: flex; flex-direction: column; gap: 0; border-left: 1px solid var(--nf-line-amber); padding: 10px 16px 10px 20px; margin-bottom: 8px; background: linear-gradient(90deg, rgba(4, 10, 8, 0.88), rgba(4, 10, 8, 0.62)); backdrop-filter: blur(6px); box-shadow: var(--nf-shadow-1), var(--nf-inset); }
+  .hero-meta .nf-kv { border-bottom-color: var(--nf-line); padding: 9px 0; }
+  .hero-meta .nf-kv:last-child { border-bottom: 0; }
+  .hero-meta .nf-kv__v { font-family: var(--nf-mono); font-size: 10.5px; color: var(--nf-bone); letter-spacing: 0.03em; }
+  .hero-corner { position: absolute; right: var(--nf-gutter); top: 50%; transform: translateY(-50%) rotate(90deg); transform-origin: right center; display: flex; align-items: center; gap: 12px; font-family: var(--nf-cond); font-size: 8px; letter-spacing: 0.28em; color: var(--nf-bone-ghost); text-transform: uppercase; z-index: 6; }
+  .hero-corner::before { content: ""; width: 44px; height: 1px; background: var(--nf-line-strong); }
+  .story-num { font-family: var(--nf-serif); font-size: clamp(54px, 6vw, 92px); font-weight: 700; line-height: 0.9; color: rgba(236, 229, 211, 0.14); margin-right: 8px; }
+  .card-art { height: 186px; }
+  .card-art canvas { width: 100%; height: 100%; display: block; }
+  .overview-panel { padding: clamp(18px, 2.4vw, 30px); }
+  .overview-top { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+  .overview-chart { margin-top: 18px; height: 150px; }
+  .overview-chart canvas { width: 100%; height: 100%; display: block; }
+  .chart-tabs { margin-top: 14px; border-bottom: 0; }
+  .radio-card { margin-top: 16px; }
+  .radio-card .nf-quote { font-size: 15px; }
+  .roster { display: flex; flex-direction: column; }
+  .roster__row { display: flex; align-items: center; gap: 11px; padding: 10px 0; border-bottom: 1px solid var(--nf-line); }
+  .roster__row:last-child { border-bottom: 0; }
+  .roster__seal { width: 32px; height: 32px; border: 1px solid var(--nf-line-strong); border-radius: 50%; display: grid; place-items: center; font-family: var(--nf-serif); font-size: 12px; color: var(--nf-amber); }
+  .roster__who { display: flex; flex-direction: column; gap: 1px; }
+  .roster__who b { font-size: 12.5px; font-weight: 600; color: var(--nf-bone); }
+  .roster__who span { font-family: var(--nf-cond); font-size: 8.5px; letter-spacing: 0.14em; color: var(--nf-bone-faint); text-transform: uppercase; }
+  .roster__state { margin-left: auto; }
+  .kit-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--nf-line); border-radius: var(--nf-radius); background: rgba(7, 14, 12, 0.55); }
+  .kit-item { padding: 20px 18px; border-right: 1px solid var(--nf-line); display: flex; flex-direction: column; gap: 8px; min-width: 0; transition: background var(--nf-dur-2); }
+  .kit-item:last-child { border-right: 0; }
+  .kit-item:hover { background: rgba(230, 169, 74, 0.045); }
+  .kit-ico { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--nf-line); border-radius: 50%; color: var(--nf-amber); margin-bottom: 4px; }
+  .kit-ico svg { width: 17px; height: 17px; }
+  .kit-spec { font-family: var(--nf-mono); font-size: 9.5px; color: var(--nf-bone-faint); margin-top: auto; padding-top: 8px; border-top: 1px solid var(--nf-line); }
+  .cta-wide { position: relative; min-height: 430px; display: flex; align-items: center; overflow: hidden; border-block: 1px solid var(--nf-line); isolation: isolate; }
+  .cta-wide__canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; }
+  .cta-wide__scrim { position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(4, 9, 8, 0.94) 0%, rgba(4, 9, 8, 0.78) 36%, rgba(4, 9, 8, 0.12) 78%); }
+  .cta-wide__body { max-width: 700px; display: flex; flex-direction: column; gap: 14px; padding-block: 56px; }
+  .quote-band { border-left: 2px solid var(--nf-amber); padding: 2px 0 2px 16px; font-family: var(--nf-serif); font-size: 16px; line-height: 1.9; letter-spacing: 0.05em; color: rgba(236, 229, 211, 0.88); }
+  .map-legend { display: flex; gap: 14px; flex-wrap: wrap; font-family: var(--nf-cond); font-size: 8.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--nf-bone-faint); }
+  .map-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .map-legend i { width: 5px; height: 5px; display: inline-block; background: var(--nf-amber); transform: rotate(45deg); }
+  .map-legend i.teal { background: var(--nf-teal); }
+  .map-legend i.blood { background: var(--nf-blood-hot); }
+  .fade-rule { height: 1px; background: linear-gradient(90deg, transparent, var(--nf-line-strong), transparent); }
+  @media (max-width: 1080px) {
+    .hero-grid { grid-template-columns: 1fr; align-items: start; min-height: auto; }
+    .hero-meta { display: none; }
+    .hero-corner { display: none; }
+    .kit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kit-item:nth-child(2) { border-right: 0; }
+    .kit-item:nth-child(-n+2) { border-bottom: 1px solid var(--nf-line); }
+  }
+  @media (max-width: 760px) {
+    .nf-hero { min-height: auto; }
+    .hero-top .nf-wrap { flex-wrap: wrap; row-gap: 6px; padding-top: 4px; }
+    .hero-top .nf-nav { width: 100%; justify-content: flex-start; gap: 18px; padding-bottom: 2px; }
+    .hero-inner { padding-top: 136px; padding-bottom: 58px; }
+    .hero-grid { min-height: auto; }
+    .kit-grid { grid-template-columns: 1fr; }
+    .kit-item { border-right: 0; border-bottom: 1px solid var(--nf-line); }
+    .kit-item:last-child { border-bottom: 0; }
+    .hero .nf-hide-mobile { display: none; }
+  }
+</style>
+</head>
+<body>
+<a class="nf-skip" href="#main">跳到主要内容</a>
+<div class="nf-bg" aria-hidden="true"></div>
+
+<!-- ============================== HERO ============================== -->
+<header class="nf-hero" id="top">
+  <canvas class="nf-hero__canvas" id="heroCanvas" aria-hidden="true"></canvas>
+  <div class="nf-hero__scrim" aria-hidden="true"></div>
+  <div class="nf-hero__grain" aria-hidden="true"></div>
+
+  <div class="hero-top">
+    <div class="nf-wrap">
+      <a class="nf-brand" href="#top" aria-label="北境观测站 首页">
+        <span class="nf-brand__seal" aria-hidden="true">B</span>
+        <span class="nf-brand__text">
+          <span class="nf-brand__name">BOREAL FIELD STATION</span>
+          <span class="nf-brand__sub">北境观测站 · 63°N · EST. 1987</span>
+        </span>
+      </a>
+      <nav class="nf-nav" aria-label="主导航">
+        <a href="#notes">值班手册</a>
+        <a href="#situation">今夜态势</a>
+        <a href="#kit">装备</a>
+        <a href="field-console.html">指挥台 <span aria-hidden="true">↗</span></a>
+      </nav>
+      <a class="nf-btn nf-btn--sm nf-hide-mobile" href="perimeter-night.html">
+        <span class="nf-btn__text"><b>开始夜巡</b><small>BEGIN NIGHTWATCH</small></span>
+      </a>
+    </div>
+  </div>
+
+  <div class="hero-inner">
+    <div class="nf-wrap">
+      <div class="hero-grid">
+        <div class="hero nf-reveal">
+          <div class="nf-kicker hero-kicker">BOREAL FIELD STATION · 夜巡记录 1998</div>
+          <h1 class="nf-display">天亮之前，<br>把灯守住。</h1>
+          <div class="nf-en hero-en">BOREAL NIGHTWATCH</div>
+          <p class="nf-lede hero-lede">风暴将在入夜后抵达北岭。四盏灯标、一道旧围栏、一间没有信号的观测站——今晚，你是唯一还醒着的人。</p>
+          <div class="nf-row hero-actions">
+            <a class="nf-btn nf-btn--primary nf-btn--lg" href="perimeter-night.html">
+              <span class="nf-btn__ico" aria-hidden="true">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 2v3M4.9 4.3l2 2.1M2 10h3M15 10h3M13.1 6.4l2-2.1"/><path d="M6.8 12.5a4.3 4.3 0 1 1 6.4 0l-1 1.2v2h-4.4v-2z"/></svg>
+              </span>
+              <span class="nf-btn__text"><b>开始夜巡</b><small>BEGIN NIGHTWATCH</small></span>
+            </a>
+            <a class="nf-btn nf-btn--ghost nf-btn--lg" href="#notes">阅读值班手册 <span aria-hidden="true">↓</span></a>
+          </div>
+          <div class="nf-hero__note">
+            <span>无需登录</span><span>离线可运行</span><span>一次夜巡约 3 分钟</span><span>建议横屏</span>
+          </div>
+        </div>
+
+        <aside class="hero-meta nf-reveal" aria-label="今夜气象读数" style="--delay:160ms">
+          <div class="nf-kv"><span class="nf-kv__k">站点坐标</span><span class="nf-kv__v">N 63°04′ · E 141°22′</span></div>
+          <div class="nf-kv"><span class="nf-kv__k">阵风 / 风向</span><span class="nf-kv__v">42 km/h · NW</span></div>
+          <div class="nf-kv"><span class="nf-kv__k">能见度</span><span class="nf-kv__v">80 m / 持续下降</span></div>
+          <div class="nf-kv"><span class="nf-kv__k">风暴抵达</span><span class="nf-kv__v">18:40 · 约 1 小时后</span></div>
+          <div class="nf-kv"><span class="nf-kv__k">最后一班补给</span><span class="nf-kv__v">18:10 · 已离站</span></div>
+          <div class="nf-kv"><span class="nf-kv__k">值守状态</span><span class="nf-kv__v nf-amber">ON DUTY · 你 1 人</span></div>
+          <div class="nf-tick-row" aria-hidden="true" style="margin-top:10px">
+            <i class="is-on"></i><i class="is-on"></i><i class="is-on"></i><i class="is-on"></i><i class="is-on"></i><i class="is-on"></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+  <div class="nf-hero__scroll" aria-hidden="true">SCROLL</div>
+  <div class="hero-corner" aria-hidden="true">NIGHTWATCH LOG · VOL. 04</div>
+</header>
+
+<!-- ============================== TICKER ============================== -->
+<div class="nf-ticker" role="marquee" aria-label="夜间通告">
+  <div class="nf-ticker__track" aria-hidden="true">
+    <span><b>STORM ADVISORY</b> 风暴预警 · 18:40 登陆北岭</span>
+    <span><b>PERIMETER 04</b> 4 盏灯标 · 1 道旧围栏</span>
+    <span><b>RIVER LEVEL</b> 水位 +1.2 m · 漫过南侧小径</span>
+    <span><b>VISIBILITY</b> 80 m · 持续下降</span>
+    <span><b>LAST SUPPLY</b> 18:10 · 下一班待定</span>
+    <span><b>SIGNAL LOST</b> 03:12 · 码头中继站离线</span>
+    <span><b>STORM ADVISORY</b> 风暴预警 · 18:40 登陆北岭</span>
+    <span><b>PERIMETER 04</b> 4 盏灯标 · 1 道旧围栏</span>
+    <span><b>RIVER LEVEL</b> 水位 +1.2 m · 漫过南侧小径</span>
+    <span><b>VISIBILITY</b> 80 m · 持续下降</span>
+    <span><b>LAST SUPPLY</b> 18:10 · 下一班待定</span>
+    <span><b>SIGNAL LOST</b> 03:12 · 码头中继站离线</span>
+  </div>
+</div>
+
+<main id="main">
+  <!-- ============================== FIELD NOTES ============================== -->
+  <section class="nf-section" id="notes">
+    <div class="nf-wrap">
+      <div class="nf-section-head nf-reveal">
+        <div class="nf-section-head__main">
+          <div class="nf-kicker">FIELD NOTES · 值班手册</div>
+          <h2 class="nf-h2">今晚，只做三件事。</h2>
+          <p class="nf-body nf-body--dim" style="max-width:44em">不必逞强。把灯点亮，把线走完，把听见的记下来。天亮时，交班的人会看到你的记录。</p>
+        </div>
+        <div class="nf-section-head__meta">
+          <span class="nf-index">01 / 03</span>
+          <span class="nf-tag nf-tag--plain">NIGHT SHIFT</span>
+        </div>
+      </div>
+
+      <div class="nf-grid nf-grid--3">
+        <article class="nf-card nf-reveal" style="--delay:40ms">
+          <div class="nf-card__art">
+            <span class="nf-card__num">NOTE 01</span>
+            <canvas data-card="storm" aria-hidden="true"></canvas>
+          </div>
+          <div class="nf-card__body">
+            <div class="nf-eyebrow"><b>01</b> KEEP THE LIGHTS</div>
+            <h3 class="nf-h3">灯标维护</h3>
+            <p class="nf-body">四盏灯是北岭唯一的边界。燃油耗尽前，走近灯柱、按住 <span class="nf-keycap">E</span> 把它重新点燃。灯灭的那一侧，不要停留。</p>
+            <div class="nf-card__meta">
+              <span class="nf-tag nf-tag--warn">优先</span>
+              <a class="nf-link nf-index" href="perimeter-night.html">开始值守 <span aria-hidden="true">→</span></a>
+            </div>
+          </div>
+        </article>
+
+        <article class="nf-card nf-reveal" style="--delay:110ms">
+          <div class="nf-card__art">
+            <span class="nf-card__num">NOTE 02</span>
+            <canvas data-card="dusk" aria-hidden="true"></canvas>
+          </div>
+          <div class="nf-card__body">
+            <div class="nf-eyebrow"><b>02</b> WALK THE LINE</div>
+            <h3 class="nf-h3">围栏巡检</h3>
+            <p class="nf-body">旧围栏挡不住所有东西。沿着东侧走一圈，记录每一根松动的立柱；听见林线里的动静，不要回应，不要靠近。</p>
+            <div class="nf-card__meta">
+              <span class="nf-tag nf-tag--info">常规</span>
+              <a class="nf-link nf-index" href="field-console.html#lamps">查看值守图 <span aria-hidden="true">→</span></a>
+            </div>
+          </div>
+        </article>
+
+        <article class="nf-card nf-reveal" style="--delay:180ms">
+          <div class="nf-card__art">
+            <span class="nf-card__num">NOTE 03</span>
+            <canvas data-card="dawn" aria-hidden="true"></canvas>
+          </div>
+          <div class="nf-card__body">
+            <div class="nf-eyebrow"><b>03</b> READ THE DARK</div>
+            <h3 class="nf-h3">声纹记录</h3>
+            <p class="nf-body">把耳朵借给黑夜：风、雨、树脂断裂，还有某种不肯靠近脚步的声音。记下时间与方位，天亮之后交给接管的人。</p>
+            <div class="nf-card__meta">
+              <span class="nf-tag nf-tag--plain">记录</span>
+              <a class="nf-link nf-index" href="field-console.html#signals">查看声纹 <span aria-hidden="true">→</span></a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== SITUATION ============================== -->
+  <section class="nf-section nf-section--paper" id="situation">
+    <div class="nf-wrap">
+      <div class="nf-split nf-split--wide-left" style="align-items:start">
+        <div class="nf-stack nf-reveal" style="--gap:20px">
+          <div class="nf-section-head" style="margin-bottom:0">
+            <div class="nf-section-head__main">
+              <div class="nf-kicker">LIVE SITUATION · 今夜态势</div>
+              <h2 class="nf-h2">风暴还在路上。<br>灯已经亮了三盏。</h2>
+            </div>
+            <div class="nf-section-head__meta"><span class="nf-index">02 / 03</span></div>
+          </div>
+
+          <div class="nf-stats" style="--cols:4" data-cols="4">
+            <div class="nf-stat">
+              <span class="nf-stat__label">在线灯标 / BEACONS</span>
+              <span class="nf-stat__value">03<small>/ 04</small></span>
+              <span class="nf-stat__delta">L4 燃油不足 · 18:52</span>
+            </div>
+            <div class="nf-stat">
+              <span class="nf-stat__label">围栏完整度 / PERIMETER</span>
+              <span class="nf-stat__value">86<small>%</small></span>
+              <span class="nf-stat__delta">东段 2 根立柱松动</span>
+            </div>
+            <div class="nf-stat">
+              <span class="nf-stat__label">阵风 / GUST</span>
+              <span class="nf-stat__value">42<small>km/h</small></span>
+              <span class="nf-stat__delta nf-blood">↑ 持续增强</span>
+            </div>
+            <div class="nf-stat">
+              <span class="nf-stat__label">距天亮 / TO DAWN</span>
+              <span class="nf-stat__value">02:18</span>
+              <span class="nf-stat__delta">交班 06:00</span>
+            </div>
+          </div>
+
+          <div class="nf-panel nf-panel--pad overview-panel">
+            <div class="overview-top">
+              <div>
+                <div class="nf-eyebrow"><b>READOUT</b> 能见度 · 过去 6 小时</div>
+                <div class="nf-row" style="gap:8px;margin-top:8px;align-items:baseline">
+                  <span class="nf-display nf-display--xs" id="chartValue">80</span>
+                  <span class="nf-label" id="chartUnit">米 / METERS</span>
+                </div>
+              </div>
+              <span class="nf-tag nf-tag--warn" id="chartTag">持续下降</span>
+            </div>
+            <div class="overview-chart"><canvas id="visChart" role="img" aria-label="能见度随时间下降的折线图"></canvas></div>
+            <div class="nf-tabs chart-tabs" role="tablist" aria-label="切换读数">
+              <button class="nf-tab is-active" role="tab" aria-selected="true" data-tab="vis">能见度</button>
+              <button class="nf-tab" role="tab" aria-selected="false" data-tab="wind">风速</button>
+              <button class="nf-tab" role="tab" aria-selected="false" data-tab="power">灯标电量</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="nf-stack nf-reveal" style="--gap:16px;--delay:120ms">
+          <div class="nf-panel nf-panel--accent">
+            <div class="nf-panel__head">
+              <div class="nf-panel__title"><span>CURRENT OBJECTIVE</span><b>完成第一次完整夜巡</b></div>
+              <span class="nf-tag nf-tag--warn">进行中</span>
+            </div>
+            <div class="nf-panel__body">
+              <div class="nf-row" style="justify-content:space-between;margin-bottom:7px">
+                <span class="nf-label">值班进度</span><span class="nf-mono">02 / 03</span>
+              </div>
+              <div class="nf-bar nf-bar--ticks" style="--val:66%"><div class="nf-bar__fill"></div></div>
+              <ul class="nf-list-check" style="margin-top:10px">
+                <li class="is-done">抵达 04 号灯标，确认燃油</li>
+                <li class="is-done">完成东段围栏第一轮巡检</li>
+                <li>在风暴登陆前返回灯下</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="nf-panel nf-panel--accent-teal nf-panel--pad radio-card">
+            <div class="nf-eyebrow" style="margin-bottom:8px"><b>RADIO · 03:12</b> 码头中继 · 断续</div>
+            <p class="nf-quote">「北岭，这里是码头。灯还亮着吗？」</p>
+            <p class="nf-small" style="margin-top:10px">信号只维持了四秒。记录显示同一频段在 03:08 还有一段无法辨认的回声——像是很远的地方，有什么东西在回应。</p>
+          </div>
+
+          <div class="nf-panel nf-panel--tight">
+            <div class="nf-panel__body" style="padding:6px 4px">
+              <div class="nf-eyebrow" style="margin-bottom:4px"><b>ON DUTY</b> 今夜值班</div>
+              <div class="roster">
+                <div class="roster__row"><span class="roster__seal" aria-hidden="true">你</span><span class="roster__who"><b>值班观察员</b><span>YOU · 18:40 → 06:00</span></span><span class="roster__state"><span class="nf-tag nf-tag--ok">在岗</span></span></div>
+                <div class="roster__row"><span class="roster__seal" aria-hidden="true">周</span><span class="roster__who"><b>周 · 灯标维护</b><span>ZHOU · 白班交接</span></span><span class="roster__state"><span class="nf-tag nf-tag--mute">已离站</span></span></div>
+                <div class="roster__row"><span class="roster__seal" aria-hidden="true">岚</span><span class="roster__who"><b>林岚 · 电台</b><span>LIN · 码头中继</span></span><span class="roster__state"><span class="nf-tag nf-tag--danger">失联</span></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== KIT ============================== -->
+  <section class="nf-section" id="kit">
+    <div class="nf-wrap">
+      <div class="nf-section-head nf-reveal">
+        <div class="nf-section-head__main">
+          <div class="nf-kicker">FIELD KIT · 值班装备</div>
+          <h2 class="nf-h2">没有多余的东西。</h2>
+          <p class="nf-body nf-body--dim" style="max-width:42em">清单上只有四件。它们都不新，但每一件都能在雨里工作。</p>
+        </div>
+        <div class="nf-section-head__meta"><span class="nf-index">03 / 03</span><span class="nf-tag nf-tag--plain">ISSUE 04</span></div>
+      </div>
+
+      <div class="kit-grid nf-reveal">
+        <div class="kit-item">
+          <span class="kit-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M7 16h6M8 16v-2.2c0-.8-1.6-1.4-1.6-3.8A3.6 3.6 0 0 1 10 6.4a3.6 3.6 0 0 1 3.6 3.6c0 2.4-1.6 3-1.6 3.8V16"/><path d="M10 3v1.6M3 7l1.6.8M17 7l-1.6.8"/></svg></span>
+          <div class="nf-eyebrow"><b>K-01</b> HAND LAMP</div>
+          <h3 class="nf-h4">手提探照灯</h3>
+          <p class="nf-body nf-body--dim">充电一次可照 6 小时。对着林线晃动会打扰它们——稳定地照，只照你需要的方向。</p>
+          <span class="kit-spec">6H · 320 LM · 防水 IPX4</span>
+        </div>
+        <div class="kit-item">
+          <span class="kit-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M10 3c2.4 2.7 4.2 4.6 4.2 7.2A4.2 4.2 0 0 1 10 14.4a4.2 4.2 0 0 1-4.2-4.2C5.8 7.6 7.6 5.7 10 3z"/><path d="M10 17v-2.6M7.5 17h5"/></svg></span>
+          <div class="nf-eyebrow"><b>K-02</b> SPARE WICK</div>
+          <h3 class="nf-h4">备用灯芯</h3>
+          <p class="nf-body nf-body--dim">灯标燃油见底时，换芯比点火快。每个灯柱下面都压着一盒，只够用一次。</p>
+          <span class="kit-spec">4 PCS · 干燥保存</span>
+        </div>
+        <div class="kit-item">
+          <span class="kit-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="6" y="7" width="8" height="9" rx="1.4"/><path d="M8 7V5.2a2 2 0 0 1 2-2M11.5 4.5l3.2-2.2M13 7V4"/><circle cx="9" cy="11" r="1"/><path d="M9 14h2"/></svg></span>
+          <div class="nf-eyebrow"><b>K-03</b> HAND CRANK RADIO</div>
+          <h3 class="nf-h4">手摇电台</h3>
+          <p class="nf-body nf-body--dim">摇 40 秒，能听 20 秒。码头的信号时断时续，但每晚 03:12 会准时呼叫一次。</p>
+          <span class="kit-spec">FM 88–108 · 手摇供电</span>
+        </div>
+        <div class="kit-item">
+          <span class="kit-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 5l7-2 7 2v10l-7 2-7-2z"/><path d="M3 5l7 2 7-2M10 7v10"/><circle cx="13.4" cy="10.6" r="1.1"/></svg></span>
+          <div class="nf-eyebrow"><b>K-04</b> PAPER TOPO MAP</div>
+          <h3 class="nf-h4">纸质地形图</h3>
+          <p class="nf-body nf-body--dim">没有信号的时候，纸最可靠。四条灯标的坐标已经用铅笔描过一遍。</p>
+          <span class="kit-spec">1:12,000 · 覆膜防水</span>
+        </div>
+      </div>
+
+      <div class="nf-row nf-reveal" style="margin-top:26px;gap:12px;justify-content:space-between">
+        <p class="nf-small" style="max-width:52em">所有装备在值班室门后的挂钩上。你不需要全部带上——但探照灯和地图，最好别留在屋里。</p>
+        <button class="nf-btn nf-btn--ghost nf-btn--sm" id="openShift" type="button"><span class="nf-btn__text"><b>领取值班编号</b><small>REQUEST A SHIFT</small></span></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== CTA ============================== -->
+  <section class="cta-wide" aria-labelledby="ctaTitle">
+    <canvas class="cta-wide__canvas" id="ctaCanvas" aria-hidden="true"></canvas>
+    <div class="cta-wide__scrim" aria-hidden="true"></div>
+    <div class="nf-wrap">
+      <div class="cta-wide__body nf-reveal">
+        <div class="nf-kicker">05:48 · 第一缕光</div>
+        <h2 class="nf-display nf-display--sm" id="ctaTitle">有些光，<br>只有风暴里才看得见。</h2>
+        <p class="nf-lede" style="max-width:32em">夜巡不是守着一道围栏，是守着有人在等的那一点亮。风停之后，登记簿上只需要两行：灯还亮着，人回来了。</p>
+        <div class="nf-row" style="gap:10px;margin-top:8px">
+          <a class="nf-btn nf-btn--primary nf-btn--lg" href="perimeter-night.html"><span class="nf-btn__text"><b>开始夜巡</b><small>BEGIN NIGHTWATCH</small></span></a>
+          <a class="nf-btn nf-btn--ghost nf-btn--lg" href="field-console.html">进入指挥台 <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="nf-row" style="gap:10px 18px;margin-top:4px">
+          <span class="nf-small">18:40 接班</span><span class="nf-small">06:00 交班</span><span class="nf-small">一份值班记录会被留下</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== CLOSING NOTES ============================== -->
+  <section class="nf-section nf-section--tight">
+    <div class="nf-wrap">
+      <div class="nf-split nf-split--even nf-reveal">
+        <div class="nf-stack" style="gap:12px">
+          <div class="nf-kicker">ABOUT THIS RECORD</div>
+          <h2 class="nf-h2" style="font-size:clamp(24px,2.4vw,32px)">这是一份虚构的值班记录。</h2>
+          <p class="nf-body nf-body--dim">「北境观测站」与所有人物、事件均为原创虚构，不指向任何真实机构、地点或个人。页面里的风暴、灯标与声音，全部由零依赖 Canvas 现场绘制；没有外部图片、字体或追踪脚本。</p>
+        </div>
+        <div class="nf-panel nf-panel--pad">
+          <div class="nf-eyebrow" style="margin-bottom:12px"><b>DESIGN NOTE</b> Nightfall Art Style</div>
+          <p class="nf-quote" style="margin-bottom:14px">雨夜、钠灯、旧纸与骨头色的字——把页面做成一份被雨水打湿的现场档案。</p>
+          <div class="nf-row"><span class="nf-tag nf-tag--info">CSS 3.9 KB</span><span class="nf-tag nf-tag--plain">Canvas 0 依赖</span><span class="nf-tag nf-tag--warn">离线</span></div>
+          <div class="nf-row" style="margin-top:14px;gap:8px">
+            <a class="nf-link nf-index" href="../SKILL.md">查看画风 Skill 说明</a>
+            <span class="nf-faint">·</span>
+            <a class="nf-link nf-index" href="index.html">全部示例</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="nf-footer">
+  <div class="nf-wrap">
+    <div class="nf-footer__grid">
+      <div class="nf-stack" style="gap:12px">
+        <a class="nf-brand" href="#top"><span class="nf-brand__seal" aria-hidden="true">B</span><span class="nf-brand__text"><span class="nf-brand__name">BOREAL FIELD STATION</span><span class="nf-brand__sub">北境观测站 · 63°N · EST. 1987</span></span></a>
+        <p class="nf-footer__notes">
+          <span>虚构演示项目 · 非商业 · 全部文字、图形、音效/无音效与代码均为原创演示内容。</span>
+          <span>画风：Nightfall Field Dossier（雨夜电影感野外档案）· 示例文件 <span class="nf-mono">examples/expedition-landing.html</span>。</span>
+        </p>
+      </div>
+      <div class="nf-footer__ver">
+        <span><b>NB-04</b> / BUILD 1.0.0</span>
+        <span>NIGHTWATCH LOG · VOL. 04</span>
+        <span>© 1998–2026 BOREAL FIELD STATION (FICTION)</span>
+      </div>
+    </div>
+    <hr class="nf-rule" style="margin:22px 0 16px">
+    <div class="nf-between">
+      <span class="nf-small">「灯还亮着，人回来了。」</span>
+      <span class="nf-row" style="gap:14px"><a class="nf-link nf-index" href="perimeter-night.html">夜巡</a><a class="nf-link nf-index" href="field-console.html">指挥台</a><a class="nf-link nf-index" href="index.html">示例索引</a></span>
+    </div>
+  </div>
+</footer>
+
+<!-- ============================== SHIFT DIALOG ============================== -->
+<dialog class="nf-dialog" id="shiftDialog" aria-labelledby="shiftTitle">
+  <form method="dialog" id="shiftForm">
+    <div class="nf-dialog__head">
+      <div class="nf-stack" style="gap:4px">
+        <div class="nf-eyebrow"><b>REQUEST A SHIFT</b> 值班登记</div>
+        <h3 class="nf-h3" id="shiftTitle">领取你的值班编号</h3>
+      </div>
+      <button class="nf-icon-btn" type="button" id="closeShift" aria-label="关闭">✕</button>
+    </div>
+    <div class="nf-dialog__body">
+      <p class="nf-body nf-body--dim">填写后会生成一条本地值班记录；不会上传到任何地方。</p>
+      <div class="nf-grid nf-grid--2" style="--gap:12px">
+        <label class="nf-field"><span class="nf-field__label">值班员代号 / CALLSIGN</span><input class="nf-input" name="callsign" required maxlength="18" placeholder="例如：夜鹭-07" autocomplete="off"></label>
+        <label class="nf-field"><span class="nf-field__label">值守站点 / STATION</span><select class="nf-select" name="station"><option>北岭 04 · 灯标线</option><option>南湾 02 · 码头中继</option><option>东段 07 · 旧围栏</option></select></label>
+      </div>
+      <label class="nf-field"><span class="nf-field__label">交接备注 / HANDOVER NOTE（可选）</span><textarea class="nf-textarea" name="note" maxlength="160" placeholder="有没有哪盏灯不太对劲？"></textarea><span class="nf-field__hint">最多 160 字。只保存在这台设备的浏览器里。</span></label>
+      <label class="nf-check"><input type="checkbox" name="agree" required><span>我确认这只是虚构演练，并会按手册完成一次夜巡。</span></label>
+    </div>
+    <div class="nf-dialog__foot">
+      <button class="nf-btn nf-btn--ghost" type="button" id="cancelShift">取消 <span class="nf-keycap">ESC</span></button>
+      <button class="nf-btn nf-btn--primary" type="submit"><span class="nf-btn__text"><b>确认接班</b><small>ACCEPT SHIFT</small></span></button>
+    </div>
+  </form>
+</dialog>
+
+<script src="../assets/nightfall-kit.js"></script>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+
+  /* ---- procedural art ---- */
+  Nightfall.mountBackdrop($('#heroCanvas'), {
+    variant: 'storm', seed: 1993, subject: 'tower', eyes: true
+  });
+  Nightfall.mountBackdrop($('#ctaCanvas'), { variant: 'dawn', seed: 77, subject: 'none', rain: true });
+
+  var cardVariants = { storm: 'storm', dusk: 'dusk', dawn: 'dawn' };
+  $$('[data-card]').forEach(function (cv) {
+    Nightfall.paintBackdrop(cv, { variant: cardVariants[cv.dataset.card] || 'storm', seed: 300 + Object.keys(cardVariants).indexOf(cv.dataset.card) * 37, subject: 'none', lightning: cv.dataset.card === 'storm' });
+  });
+
+  /* ---- readout chart tabs ---- */
+  var chartSets = {
+    vis: { label: '能见度', unit: '米 / METERS', tag: '持续下降', tagClass: 'nf-tag--warn', data: [640, 590, 520, 430, 330, 210, 140, 80], labels: ['18:00', '19:00', '20:00', '21:00', '22:00', '23:00', '00:00', 'NOW'], color: '#e6a94a' },
+    wind: { label: '风速', unit: '公里/小时 / KM/H', tag: '阵风增强', tagClass: 'nf-tag--danger', data: [14, 18, 21, 26, 29, 34, 38, 42], labels: ['18:00', '19:00', '20:00', '21:00', '22:00', '23:00', '00:00', 'NOW'], color: '#6fb0a0' },
+    power: { label: '灯标电量', unit: '平均电量 / %', tag: 'L4 偏低', tagClass: 'nf-tag--warn', data: [100, 94, 87, 78, 71, 62, 51, 43], labels: ['18:00', '19:00', '20:00', '21:00', '22:00', '23:00', '00:00', 'NOW'], color: '#e6a94a' }
+  };
+  var chartTab = 'vis';
+  function drawChart() {
+    var set = chartSets[chartTab];
+    var cv = $('#visChart');
+    Nightfall.chart(cv, [set.data], { colors: [set.color], labels: set.labels, min: 0, max: chartTab === 'power' ? 100 : chartTab === 'wind' ? 50 : 700 });
+    $('#chartValue').textContent = set.data[set.data.length - 1];
+    $('#chartUnit').textContent = set.unit;
+    var tag = $('#chartTag');
+    tag.textContent = set.tag;
+    tag.className = 'nf-tag ' + set.tagClass;
+  }
+  $$('[data-tab]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      chartTab = btn.dataset.tab;
+      $$('[data-tab]').forEach(function (b) {
+        var on = b === btn;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      drawChart();
+    });
+  });
+  drawChart();
+  window.addEventListener('resize', function () { window.clearTimeout(window.__chartT); window.__chartT = window.setTimeout(function () { drawChart(); }, 200); });
+
+  /* ---- shift dialog ---- */
+  var dlg = $('#shiftDialog');
+  var form = $('#shiftForm');
+  $('#openShift').addEventListener('click', function () { if (dlg.showModal) dlg.showModal(); });
+  $('#closeShift').addEventListener('click', function () { dlg.close(); });
+  $('#cancelShift').addEventListener('click', function () { dlg.close(); });
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var data = new FormData(form);
+    var code = String(data.get('callsign') || '').trim();
+    var station = String(data.get('station') || '').trim();
+    try { localStorage.setItem('boreal-shift', JSON.stringify({ code: code, station: station, at: new Date().toISOString() })); } catch (err) { /* private mode */ }
+    dlg.close();
+    Nightfall.toast('值班编号已生成：' + (code || 'NIGHT-04') + ' · ' + station + '。18:40 接班，天亮前把灯守住。', { title: 'SHIFT ASSIGNED · 登记完成', ttl: 4200 });
+    form.reset();
+  });
+
+  /* ---- small helpers: hero parallax on fine pointers ---- */
+  var hero = $('#heroCanvas');
+  if (window.matchMedia && window.matchMedia('(pointer:fine)').matches && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    var ticking = false;
+    window.addEventListener('scroll', function () {
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(function () {
+        var y = Math.min(280, window.scrollY);
+        hero.style.transform = 'translate3d(0,' + (y * 0.16) + 'px,0) scale(1.035)';
+        ticking = false;
+      });
+    }, { passive: true });
+  }
+})();
+</script>
+</body>
+</html>

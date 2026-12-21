@@ -1,0 +1,1119 @@
+<!doctype html>
+<html lang="zh-CN" class="nf-html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>守夜 · LAST LIGHT — 北境观测站</title>
+<meta name="description" content="Nightfall 画风示例：雨夜电影感野外档案风格的可玩小游戏「守夜 · LAST LIGHT」。">
+<link rel="stylesheet" href="../assets/nightfall.css">
+<style>
+  /* LAST LIGHT — game-specific layout & HUD. Tokens, type & components come from nightfall.css */
+  body { background: #040908; }
+  .gp-top { padding: 12px 0; border-bottom: 1px solid var(--nf-line); background: rgba(5, 11, 9, 0.72); }
+  .gp-top-inner { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  .gp-top .nf-nav a { font-size: 10px; }
+  .gp-main { padding-top: clamp(16px, 2.4vw, 28px); padding-bottom: 40px; max-width: 1240px; }
+  .gp-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; flex-wrap: wrap; margin-bottom: 12px; }
+  .gp-head__main { display: flex; flex-direction: column; gap: 4px; }
+  .gp-title { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  .gp-en { font-family: var(--nf-cond); font-size: clamp(11px, 1.3vw, 15px); letter-spacing: 0.38em; color: var(--nf-bone-dim); font-weight: 600; padding-bottom: 4px; }
+  .gp-head__note { max-width: 34em; text-align: right; }
+  .gp-stage-wrap { position: relative; }
+  .gp-stage { width: 100%; aspect-ratio: 1000 / 620; min-height: 320px; background: #050c09; border-radius: 2px; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6), var(--nf-inset); }
+  .gp-stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
+  .gp-stage .nf-vignette { position: absolute; z-index: 2; }
+  .gp-stage .nf-grain { position: absolute; z-index: 3; opacity: 0.42; }
+  .gp-hud { position: absolute; inset: 0; z-index: 10; pointer-events: none; font-family: var(--nf-sans); }
+  .gp-hud > * { pointer-events: none; }
+  .gp-hud button, .gp-hud .nf-hudcard { pointer-events: auto; }
+  .gp-hud-tl { position: absolute; left: 14px; top: 14px; min-width: 196px; }
+  .gp-clock { display: flex; align-items: baseline; gap: 8px; font-family: var(--nf-serif); font-size: clamp(24px, 2.8vw, 34px); font-weight: 700; line-height: 1.1; letter-spacing: 0.04em; color: #f4eedf; font-variant-numeric: tabular-nums; }
+  .gp-clock small { font-family: var(--nf-cond); font-size: 7.5px; letter-spacing: 0.18em; color: var(--nf-bone-faint); font-weight: 600; }
+  .gp-sub { display: flex; justify-content: space-between; gap: 10px; margin-top: 4px; font-family: var(--nf-cond); font-size: 8.5px; letter-spacing: 0.12em; color: var(--nf-bone-faint); text-transform: uppercase; }
+  .gp-sub b { color: var(--nf-amber-hot); font-weight: 700; font-family: var(--nf-mono); letter-spacing: 0.02em; font-size: 10px; }
+  .gp-banner { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+  .gp-bsep { display: inline-block; width: 1px; height: 9px; background: var(--nf-line-strong); margin: 0 2px; }
+  .gp-hud-tr { position: absolute; right: 14px; top: 14px; display: flex; flex-direction: column; align-items: flex-end; gap: 7px; }
+  .gp-lamps { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--nf-line); background: rgba(5, 12, 10, 0.82); backdrop-filter: blur(6px); }
+  .gp-lamp { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px 3px 6px; font-family: var(--nf-cond); font-size: 9px; letter-spacing: 0.1em; color: var(--nf-bone-faint); border: 1px solid transparent; transition: color var(--nf-dur-1), border-color var(--nf-dur-1), background var(--nf-dur-1); }
+  .gp-lamp i { width: 6px; height: 6px; border-radius: 50%; background: var(--nf-bone-ghost); flex: none; }
+  .gp-lamp.is-lit { color: var(--nf-bone); border-color: rgba(230, 169, 74, 0.28); background: rgba(230, 169, 74, 0.08); }
+  .gp-lamp.is-lit i { background: var(--nf-amber-hot); box-shadow: 0 0 8px rgba(230, 169, 74, 0.7); }
+  .gp-lamp.is-low i { background: var(--nf-blood-hot); box-shadow: 0 0 8px rgba(210, 80, 59, 0.7); }
+  .gp-perim { min-width: 174px; }
+  .gp-perim-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+  .gp-perim-row .nf-hudcard__value { font-size: 22px; }
+  .gp-hud-bl { position: absolute; left: 14px; bottom: 14px; min-width: 214px; }
+  .gp-hp { display: flex; align-items: center; gap: 6px; margin: 4px 0 5px; }
+  .gp-hp span { display: inline-flex; }
+  .gp-hp svg { width: 18px; height: 18px; color: var(--nf-bone-ghost); transition: color var(--nf-dur-2), filter var(--nf-dur-2); }
+  .gp-hp span.is-on svg { color: var(--nf-amber-hot); filter: drop-shadow(0 0 6px rgba(230, 169, 74, 0.4)); }
+  .gp-vital-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; font-family: var(--nf-cond); font-size: 8.5px; letter-spacing: 0.1em; color: var(--nf-bone-faint); text-transform: uppercase; }
+  .gp-vital-row .nf-bar { flex: 1; max-width: 118px; height: 6px; }
+  .gp-hud-br { position: absolute; right: 14px; bottom: 14px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  .gp-keybar { max-width: 500px; justify-content: flex-end; }
+  .gp-focus-btn { display: none; align-items: center; justify-content: center; gap: 8px; min-height: 46px; min-width: 150px; padding: 8px 14px; border: 1px solid rgba(255, 214, 146, 0.6); background: linear-gradient(180deg, #f2bd66, #d99b37); color: #1b1307; font-family: var(--nf-cond); font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; border-radius: 2px; user-select: none; -webkit-user-select: none; touch-action: none; }
+  .gp-focus-btn.is-on { filter: brightness(1.16); box-shadow: 0 0 24px rgba(230, 169, 74, 0.35); }
+  .gp-pause-btn { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); width: 34px; height: 42px; border: 1px solid var(--nf-line); background: rgba(5, 12, 10, 0.78); color: var(--nf-bone-dim); font-size: 11px; }
+  .gp-prompt { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 9px; padding: 8px 14px; border: 1px solid rgba(230, 169, 74, 0.62); background: rgba(14, 18, 12, 0.94); color: var(--nf-bone); font-family: var(--nf-cond); font-size: 11px; letter-spacing: 0.1em; box-shadow: 0 10px 34px rgba(0, 0, 0, 0.6); backdrop-filter: blur(6px); border-radius: 2px; cursor: pointer; }
+  .gp-prompt:hover { border-color: var(--nf-amber-hot); }
+  .gp-prompt__bar { display: block; width: 64px; height: 4px; background: rgba(236, 229, 211, 0.14); overflow: hidden; }
+  .gp-prompt__bar i { display: block; height: 100%; width: 0%; background: var(--nf-amber-hot); transition: width 0.06s linear; }
+  .gp-hud-toast { position: absolute; left: 50%; top: 54px; transform: translate(-50%, -6px); padding: 7px 14px; border: 1px solid var(--nf-line-strong); border-left: 2px solid var(--nf-amber); background: rgba(6, 13, 11, 0.94); color: var(--nf-bone); font-size: 12px; letter-spacing: 0.03em; opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; white-space: nowrap; max-width: 88%; overflow: hidden; text-overflow: ellipsis; }
+  .gp-hud-toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+  .gp-hud-toast.is-danger { border-left-color: var(--nf-blood-hot); color: #ffd2c6; }
+  .hurt-fx { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at 50% 50%, transparent 36%, rgba(190, 42, 24, 0.58) 100%); transition: opacity 0.12s linear; }
+
+  /* overlays */
+  .gp-overlay { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; padding: clamp(18px, 4vw, 48px); }
+  .gp-start { background: linear-gradient(90deg, rgba(3, 8, 7, 0.96) 0%, rgba(3, 8, 7, 0.88) 34%, rgba(3, 8, 7, 0.4) 70%, rgba(3, 8, 7, 0.12) 100%), linear-gradient(180deg, rgba(3, 8, 7, 0.55), transparent 40%, rgba(3, 8, 7, 0.7)); }
+  .gp-start__body { max-width: 500px; display: flex; flex-direction: column; gap: 12px; }
+  .gp-start__title { font-family: var(--nf-serif); font-size: clamp(46px, 6.4vw, 82px); font-weight: 700; line-height: 1; letter-spacing: 0.1em; color: #f6f0df; text-shadow: 0 8px 30px rgba(0, 0, 0, 0.85); }
+  .gp-start__title small { display: block; font-family: var(--nf-cond); font-size: 11px; letter-spacing: 0.5em; font-weight: 600; color: var(--nf-bone-dim); margin-top: 10px; }
+  .gp-start__brief { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+  .gp-brief { border: 1px solid var(--nf-line); background: rgba(8, 16, 13, 0.72); padding: 9px 10px; display: flex; flex-direction: column; gap: 2px; }
+  .gp-brief b { font-family: var(--nf-serif); font-size: 15px; color: var(--nf-bone); font-weight: 700; letter-spacing: 0.03em; }
+  .gp-brief span { font-size: 10.5px; line-height: 1.55; color: var(--nf-bone-faint); }
+  .gp-start__keys { display: flex; flex-wrap: wrap; gap: 6px 14px; font-family: var(--nf-cond); font-size: 8.5px; letter-spacing: 0.1em; color: var(--nf-bone-dim); text-transform: uppercase; }
+  .gp-start__keys span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .gp-end { background: rgba(3, 8, 7, 0.82); backdrop-filter: blur(5px); justify-content: center; text-align: center; }
+  .gp-end__body { max-width: 620px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .gp-end__body .nf-display { text-shadow: 0 8px 40px rgba(0, 0, 0, 0.9); }
+  .gp-end__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border: 1px solid var(--nf-line); background: rgba(6, 13, 11, 0.72); margin: 6px 0 4px; width: 100%; }
+  .gp-end__stat { padding: 10px 8px; border-right: 1px solid var(--nf-line); display: flex; flex-direction: column; gap: 1px; }
+  .gp-end__stat:last-child { border-right: 0; }
+  .gp-end__stat b { font-family: var(--nf-serif); font-size: 22px; color: #f3eddc; font-weight: 700; line-height: 1.2; }
+  .gp-end__stat span { font-family: var(--nf-cond); font-size: 8px; letter-spacing: 0.13em; text-transform: uppercase; color: var(--nf-bone-faint); }
+  .gp-end--win .nf-kicker { color: var(--nf-amber); }
+  .gp-end--lose .nf-kicker { color: var(--nf-blood-hot); }
+  .gp-end--lose .gp-end__body .nf-display { color: #f3d8cf; }
+  .gp-end__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
+  .gp-pause { background: rgba(3, 8, 7, 0.78); backdrop-filter: blur(5px); justify-content: center; text-align: center; }
+  .gp-pause__body { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .gp-under { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+  .gp-note { padding: 13px 15px; display: flex; flex-direction: column; gap: 5px; }
+  .gp-note b { font-family: var(--nf-serif); font-size: 15px; font-weight: 700; letter-spacing: 0.03em; }
+  .gp-note p { font-size: 11.5px; line-height: 1.75; color: var(--nf-bone-dim); }
+  .gp-note .nf-index { font-size: 9px; }
+  .gp-foot { padding: 20px 0 30px; display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; font-family: var(--nf-cond); font-size: 8px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--nf-bone-ghost); }
+  .gp-foot a { color: var(--nf-bone-dim); }
+  .gp-foot a:hover { color: var(--nf-amber-hot); }
+  .touch-only { display: none !important; }
+  .touch-mode .desk-only { display: none !important; }
+  .touch-mode .touch-only { display: inline-flex !important; }
+  .touch-mode .gp-keybar { display: none; }
+  .touch-mode .gp-focus-btn { display: inline-flex; }
+  .touch-mode .gp-prompt .nf-keycap { display: none; }
+  @media (pointer: coarse) {
+    .desk-only { display: none !important; }
+    .touch-only { display: inline-flex !important; }
+    .gp-keybar { display: none; }
+    .gp-focus-btn { display: inline-flex; }
+    .gp-prompt .nf-keycap { display: none; }
+  }
+  @media (min-width: 1081px) {
+    .gp-main { max-width: min(1240px, calc((100svh - 210px) * 1000 / 620)); }
+  }
+  @media (max-width: 1080px) {
+    .gp-head__note { text-align: left; }
+  }
+  @media (max-width: 760px) {
+    .gp-top .nf-nav { gap: 12px; }
+    .gp-main { padding-top: 14px; }
+    .gp-banner { display: none; }
+    .gp-hud-tl { left: 9px; top: 9px; min-width: 156px; padding: 6px 8px; }
+    .gp-hud-tr { right: 9px; top: 9px; }
+    .gp-perim { min-width: 136px; padding: 6px 8px; }
+    .gp-lamps { gap: 2px; }
+    .gp-lamp { padding: 2px 5px; font-size: 8px; }
+    .gp-hud-bl { left: 9px; bottom: 9px; min-width: 160px; padding: 6px 8px; }
+    .gp-hud-br { right: 9px; bottom: 9px; }
+    .gp-start { background: linear-gradient(180deg, rgba(3, 8, 7, 0.9), rgba(3, 8, 7, 0.8)); align-items: flex-end; padding: 16px; }
+    .gp-start__body { max-width: 100%; gap: 8px; }
+    .gp-start__title { font-size: 40px; }
+    .gp-start__brief { display: none; }
+    .gp-prompt { bottom: 64px; }
+    .gp-hud-toast { top: 48px; }
+    .gp-under { grid-template-columns: 1fr; }
+    .gp-end__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .gp-end__stat:nth-child(2) { border-right: 0; }
+    .gp-end__stat { border-bottom: 1px solid var(--nf-line); }
+    .gp-end__stat:nth-last-child(-n + 2) { border-bottom: 0; }
+  }
+  @media (max-width: 480px) {
+    .gp-top-inner { flex-wrap: wrap; }
+    .gp-start__keys { display: none; }
+    .gp-hud-bl { display: none; }
+    .gp-lamps .gp-lamp { font-size: 0; padding: 3px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .gp-hud-toast { transition: none; }
+  }
+
+  /* ---- compact landscape (phones / short windows): the stage becomes the whole screen ---- */
+  @media (max-width: 1000px) and (max-height: 540px) {
+    html.nf-html, html.nf-html body { overflow: hidden; height: 100%; }
+    .gp-top, .gp-head, .gp-under, .gp-foot { display: none; }
+    .gp-main { padding: 0; max-width: none; width: 100%; height: 100svh; display: flex; align-items: center; justify-content: center; }
+    .gp-stage { width: min(100vw, calc(100svh * 1000 / 620)); height: auto; aspect-ratio: 1000 / 620; margin: 0 auto; border: 0; border-radius: 0; box-shadow: none; min-height: 0; }
+    .gp-banner { display: none; }
+    .gp-hud-tl { left: 8px; top: 8px; min-width: 148px; padding: 6px 8px; }
+    .gp-clock { font-size: 24px; }
+    .gp-sub { font-size: 7.5px; gap: 4px; }
+    .gp-hud-tr { right: 8px; top: 8px; gap: 4px; }
+    .gp-perim { min-width: 128px; padding: 5px 7px; }
+    .gp-lamp { font-size: 8px; padding: 2px 5px; }
+    .gp-hud-bl { left: 8px; bottom: 8px; min-width: 148px; padding: 6px 8px; }
+    .gp-hp { margin: 2px 0 3px; }
+    .gp-hp svg { width: 15px; height: 15px; }
+    .gp-hud-br { right: 8px; bottom: 8px; }
+    .gp-keybar { display: none !important; }
+    .gp-pause-btn { right: 8px; }
+    .gp-prompt { bottom: 58px; padding: 6px 10px; font-size: 10px; gap: 6px; }
+    .gp-hud-toast { top: 42px; font-size: 10.5px; padding: 5px 10px; }
+    .gp-start { padding: 12px 20px; align-items: center; }
+    .gp-start__body { max-width: 88%; gap: 6px; }
+    .gp-start__title { font-size: 36px; }
+    .gp-start__brief { display: none; }
+    .gp-start__keys { display: flex !important; gap: 4px 10px; font-size: 7.5px; }
+    .gp-start__keys .desk-only { display: none !important; }
+    .gp-start__keys .touch-only { display: inline-flex !important; }
+    .gp-start .nf-lede { font-size: 12.5px !important; line-height: 1.65 !important; max-width: 38em; }
+    .gp-start .nf-btn--lg { min-height: 40px; padding: 6px 16px; }
+    .gp-end { padding: 10px 16px; }
+    .gp-end__body { max-width: 90%; gap: 5px; }
+    .gp-end__body .nf-display { font-size: 30px; }
+    .gp-end__stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 2px 0; }
+    .gp-end__stat { padding: 5px 4px; border-bottom: 0 !important; border-right: 1px solid var(--nf-line) !important; }
+    .gp-end__stat:last-child { border-right: 0 !important; }
+    .gp-end__stat b { font-size: 17px; }
+    .gp-end__stat span { font-size: 6.5px; }
+    .gp-end__actions { margin-top: 2px; }
+    .gp-end__actions .nf-btn { min-height: 36px; padding: 5px 10px; font-size: 10px; }
+    .gp-end .nf-lede { font-size: 12px !important; line-height: 1.6 !important; }
+    .gp-pause .nf-display { font-size: 30px; }
+    .gp-pause { padding: 12px; }
+  }
+</style>
+</head>
+<body>
+<a class="nf-skip" href="#game">跳到游戏</a>
+<div class="nf-bg" aria-hidden="true"></div>
+
+<header class="gp-top">
+  <div class="nf-wrap gp-top-inner">
+    <a class="nf-brand" href="expedition-landing.html" aria-label="北境观测站 首页">
+      <span class="nf-brand__seal" aria-hidden="true">B</span>
+      <span class="nf-brand__text"><span class="nf-brand__name">BOREAL FIELD STATION</span><span class="nf-brand__sub">北境观测站 · 63°N · EST. 1987</span></span>
+    </a>
+    <nav class="nf-nav" aria-label="导航">
+      <a href="field-console.html">现场指挥台</a>
+      <a href="expedition-landing.html#notes">值班手册</a>
+      <a href="index.html">示例索引</a>
+    </nav>
+  </div>
+</header>
+
+<main class="gp-main nf-wrap">
+  <div class="gp-head">
+    <div class="gp-head__main">
+      <div class="nf-kicker">NIGHTWATCH SIMULATION · SECTOR 04 · 03:42 → 06:00</div>
+      <div class="gp-title"><h1 class="nf-display nf-display--xs">守夜</h1><span class="gp-en">LAST LIGHT</span></div>
+    </div>
+    <p class="gp-head__note nf-body nf-body--dim">三盏灯，一个人。把它们守到天亮——如果灯灭了，黑暗里的东西就会越过围栏。</p>
+  </div>
+
+  <!-- ============================ GAME STAGE ============================ -->
+  <div class="nf-game-surface gp-stage" id="stage">
+    <canvas id="game" width="1500" height="930" aria-label="守夜：雨夜林间观测站，三盏灯标沿围栏分布；使用 WASD 移动，鼠标手电与点击聚焦驱退逼近的暗影，靠近灯标按住 E 重燃，守到 06:00。"></canvas>
+    <div class="nf-vignette" aria-hidden="true"></div>
+    <div class="nf-grain" aria-hidden="true"></div>
+    <div class="hurt-fx" id="hurtFx" aria-hidden="true"></div>
+
+    <!-- HUD -->
+    <div class="gp-hud" id="hud" hidden>
+      <div class="gp-hud-tl nf-hudcard">
+        <div class="nf-hudcard__kicker"><b>NIGHTWATCH</b> · 守到天亮</div>
+        <div class="gp-clock"><span id="hudClock">03:42</span><small>STATION TIME</small></div>
+        <div class="gp-sub"><span>距天亮 <b id="hudRemain">02:18</b></span><span>目标 · 06:00</span></div>
+        <div class="nf-bar nf-bar--ticks" style="margin-top:6px"><div class="nf-bar__fill" id="dawnBar" style="width:0%"></div></div>
+      </div>
+      <div class="gp-banner nf-banner nf-banner--danger"><span class="nf-dot nf-dot--pulse"></span> 风暴 · 能见度 80 m <span class="gp-bsep"></span> WIND 42 KM/H</div>
+      <div class="gp-hud-tr">
+        <div class="gp-lamps" id="hudLamps" aria-label="灯标状态">
+          <span class="gp-lamp is-lit" data-hud-lamp="L1"><i></i>L1</span>
+          <span class="gp-lamp is-lit" data-hud-lamp="L2"><i></i>L2</span>
+          <span class="gp-lamp is-lit" data-hud-lamp="L3"><i></i>L3</span>
+        </div>
+        <div class="nf-hudcard gp-perim">
+          <div class="nf-hudcard__kicker"><b>PERIMETER</b> · 围栏完整度</div>
+          <div class="gp-perim-row"><span class="nf-hudcard__value"><span id="hudPerimeter">100</span><small>%</small></span><span class="nf-tag nf-tag--ok" id="hudPerimeterTag">稳定</span></div>
+          <div class="nf-bar nf-bar--teal nf-bar--ticks" style="margin-top:4px"><div class="nf-bar__fill" id="perimBar" style="width:100%"></div></div>
+        </div>
+      </div>
+      <div class="gp-hud-bl nf-hudcard">
+        <div class="nf-hudcard__kicker"><b>VITALS</b> · 值班状态</div>
+        <div class="gp-hp" id="hudHp" aria-label="生命值 3 / 3">
+          <span class="is-on"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M10 17S3 12.6 3 7.8A3.7 3.7 0 0 1 10 5.9a3.7 3.7 0 0 1 7 1.9C17 12.6 10 17 10 17z"/></svg></span>
+          <span class="is-on"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M10 17S3 12.6 3 7.8A3.7 3.7 0 0 1 10 5.9a3.7 3.7 0 0 1 7 1.9C17 12.6 10 17 10 17z"/></svg></span>
+          <span class="is-on"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M10 17S3 12.6 3 7.8A3.7 3.7 0 0 1 10 5.9a3.7 3.7 0 0 1 7 1.9C17 12.6 10 17 10 17z"/></svg></span>
+        </div>
+        <div class="gp-vital-row"><span>手电 / BEAM</span><div class="nf-bar nf-bar--teal"><div class="nf-bar__fill" id="beamBar" style="width:100%"></div></div></div>
+        <div class="gp-vital-row"><span>重燃灯标 / RELIT</span><span class="nf-mono" id="hudRelit">0</span></div>
+      </div>
+      <div class="gp-hud-br">
+        <div class="gp-keybar nf-keybar">
+          <span><span class="nf-keycap">W A S D</span> 移动</span>
+          <span><span class="nf-keycap">鼠标</span> 手电方向</span>
+          <span><span class="nf-keycap">左键 / Space</span> 聚焦</span>
+          <span><span class="nf-keycap">E</span> 重燃</span>
+          <span><span class="nf-keycap">P</span> 暂停</span>
+        </div>
+        <button class="gp-focus-btn" id="btnFocus" type="button" aria-label="按住聚焦手电">按住 · 聚焦手电</button>
+      </div>
+      <button class="gp-pause-btn nf-icon-btn" id="btnPause" type="button" aria-label="暂停">❚❚</button>
+      <button class="gp-prompt" id="prompt" type="button" hidden>
+        <span class="nf-keycap">E</span><span id="promptText">按住重燃 L1</span><span class="gp-prompt__bar"><i id="promptBar"></i></span>
+      </button>
+      <div class="gp-hud-toast" id="hudToast" role="status" aria-live="polite"></div>
+    </div>
+
+    <!-- START -->
+    <div class="gp-overlay gp-start" id="startOverlay">
+      <div class="gp-start__body">
+        <div class="nf-kicker">BOREAL STATION 04 · 03:42 · 距天亮 02:18</div>
+        <div class="gp-start__title">守夜<small>LAST LIGHT</small></div>
+        <p class="nf-lede" style="font-size:16px;line-height:1.85;max-width:31em">风暴里，三盏灯是北岭仅剩的边界。灯油会耗尽，林线里有东西在等。别让黑暗漫过来——守到 06:00。</p>
+        <div class="gp-start__brief">
+          <div class="gp-brief"><b>灯</b><span>三盏灯会慢慢烧尽。靠近灯标，按住 <span class="nf-keycap">E</span> 重燃它。</span></div>
+          <div class="gp-brief"><b>光</b><span>用手电照住靠近的暗影；按住左键聚焦光束，能把它逼回林线。</span></div>
+          <div class="gp-brief"><b>夜</b><span>灯全灭时围栏会失守。生命只有三次机会，守到天亮为止。</span></div>
+        </div>
+        <div class="gp-start__keys">
+          <span class="desk-only"><span class="nf-keycap">W A S D</span> 移动</span>
+          <span class="desk-only"><span class="nf-keycap">鼠标</span> 瞄准手电</span>
+          <span class="desk-only"><span class="nf-keycap">按住左键</span> 聚焦</span>
+          <span class="desk-only"><span class="nf-keycap">按住 E</span> 重燃</span>
+          <span class="touch-only"><span class="nf-keycap">拖动</span> 移动</span>
+          <span class="touch-only"><span class="nf-keycap">按住按钮</span> 聚焦</span>
+          <span class="touch-only">靠近灯标后点按提示重燃</span>
+        </div>
+        <div class="nf-row" style="gap:10px;margin-top:6px">
+          <button class="nf-btn nf-btn--primary nf-btn--lg" id="btnStart" type="button"><span class="nf-btn__text"><b>开始值班</b><small>BEGIN NIGHTWATCH</small></span></button>
+          <span class="nf-small">约 60 秒 · 可重来 · 支持键鼠与触控</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- END -->
+    <div class="gp-overlay gp-end" id="endOverlay" hidden>
+      <div class="gp-end__body">
+        <div class="nf-kicker" id="endKicker">06:00 · SHIFT COMPLETE</div>
+        <h2 class="nf-display nf-display--sm" id="endTitle">天亮了。</h2>
+        <div class="nf-en" id="endEn">DAWN BREAKS</div>
+        <p class="nf-lede" id="endBody" style="font-size:16px;line-height:1.85;max-width:34em">风停的时候，三盏灯还亮着。</p>
+        <div class="gp-end__stats">
+          <div class="gp-end__stat"><b id="endSurvived">01:00</b><span>存活 / SURVIVED</span></div>
+          <div class="gp-end__stat"><b id="endRelit">0</b><span>重燃灯标 / RELIT</span></div>
+          <div class="gp-end__stat"><b id="endRepelled">0</b><span>驱离声纹 / REPELLED</span></div>
+          <div class="gp-end__stat"><b id="endHp">3 / 3</b><span>剩余生命 / VITALS</span></div>
+        </div>
+        <div class="gp-end__actions">
+          <button class="nf-btn nf-btn--primary" id="btnAgain" type="button"><span class="nf-btn__text"><b>再守一夜</b><small>WATCH AGAIN</small></span></button>
+          <a class="nf-btn nf-btn--ghost" href="field-console.html"><span class="nf-btn__text"><b>返回指挥台</b><small>FIELD CONSOLE</small></span></a>
+          <a class="nf-btn nf-btn--ghost" href="expedition-landing.html"><span class="nf-btn__text"><b>观测站首页</b><small>STATION HOME</small></span></a>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAUSE -->
+    <div class="gp-overlay gp-pause" id="pauseOverlay" hidden>
+      <div class="gp-pause__body">
+        <div class="nf-kicker">WATCH PAUSED · 03:42</div>
+        <h2 class="nf-display nf-display--sm">值班暂停</h2>
+        <p class="nf-body nf-body--dim">雨还在下。灯还能再撑一会儿。</p>
+        <div class="nf-row" style="justify-content:center;margin-top:6px">
+          <button class="nf-btn nf-btn--primary" id="btnResume" type="button"><span class="nf-btn__text"><b>继续值班</b><small>RESUME</small></span></button>
+          <button class="nf-btn nf-btn--ghost" id="btnQuit" type="button">放弃这一夜</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================ BRIEFING ============================ -->
+  <div class="gp-under">
+    <div class="nf-panel gp-note"><div class="nf-index">01 / 灯标</div><b>让灯亮着。</b><p>每盏灯会在约 24 秒内烧尽。靠近任意一盏灯标，按住 <span class="nf-keycap">E</span>（或底部提示按钮）约 0.55 秒即可重新点燃。灯全灭时，围栏完整度会迅速下降。</p></div>
+    <div class="nf-panel gp-note"><div class="nf-index">02 / 手电</div><b>把光对准它。</b><p>暗影从林线出来。被动光束会拖慢它们；按住鼠标左键或 <span class="nf-keycap">Space</span> 聚焦光束，会累积“眩光”并把它们逼回黑暗。聚焦消耗电量，松开后自动回充。</p></div>
+    <div class="nf-panel gp-note"><div class="nf-index">03 / 天亮</div><b>守到 06:00。</b><p>倒计时结束即天亮。被暗影扑中会失去一点生命（共 3 点），并有短暂无敌；生命归零或围栏完整度归零都会结束这一夜。</p></div>
+  </div>
+
+  <footer class="gp-foot">
+    <span>LAST LIGHT · 60-SECOND NIGHTWATCH SIMULATION · NIGHTFALL ART STYLE DEMO</span>
+    <span><a href="index.html">← 全部示例</a> · <a href="field-console.html">现场指挥台</a> · <a href="expedition-landing.html">观测站首页</a></span>
+  </footer>
+</main>
+
+<script src="../assets/nightfall-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+  var canvas = $('#game');
+  var ctx = canvas.getContext('2d');
+  var W = 1000, H = 620, SCALE = 1.5;
+  var TAU = Math.PI * 2;
+  var ground = Nightfall.makeGround({ w: W, h: H, seed: 41, scale: 1.5 });
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ----------------------------- state ----------------------------- */
+  function freshState() {
+    return {
+      running: false, paused: false, over: false, result: null,
+      elapsed: 0, duration: 60,
+      hp: 3, maxHp: 3, battery: 100, depleted: false,
+      breach: 0, relit: 0, repelled: 0,
+      player: { x: 500, y: 478, aim: -Math.PI / 2, step: 0, moving: false, invuln: 0 },
+      lamps: [
+        { id: 'L1', x: 250, y: 150, fuel: 100, flick: 0 },
+        { id: 'L2', x: 500, y: 150, fuel: 78, flick: 0 },
+        { id: 'L3', x: 750, y: 150, fuel: 92, flick: 0 }
+      ],
+      creatures: [],
+      particles: [], rings: [],
+      spawnT: 2.3, nearLamp: -1, channel: 0,
+      shake: 0, hurt: 0, hitStop: 0, flash: 0,
+      toastText: '', toastKind: '', toastT: 0,
+      tutorial: 0
+    };
+  }
+  var S = freshState();
+
+  /* ----------------------------- input ----------------------------- */
+  var keys = {};
+  var mouse = { x: 620, y: 300, active: false };
+  var mouseFocus = false, spaceDown = false, touchFocus = false;
+  var eDown = false, promptHeld = false;
+  var touchMode = false;
+  var touch = { on: false, id: null, ox: 0, oy: 0, x: 0, y: 0 };
+  var lastPointer = 'mouse';
+
+  function localPos(clientX, clientY) {
+    var r = canvas.getBoundingClientRect();
+    return { x: ((clientX - r.left) / r.width) * W, y: ((clientY - r.top) / r.height) * H };
+  }
+  function markTouchMode() {
+    if (touchMode) return;
+    touchMode = true;
+    document.body.classList.add('touch-mode');
+  }
+  canvas.addEventListener('pointerdown', function (e) {
+    if (!S.running || S.paused || S.over) return;
+    var pt = localPos(e.clientX, e.clientY);
+    if (e.pointerType === 'touch') {
+      markTouchMode();
+      touch.on = true; touch.id = e.pointerId; touch.ox = pt.x; touch.oy = pt.y; touch.x = 0; touch.y = 0;
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    } else {
+      mouse.x = pt.x; mouse.y = pt.y; mouse.active = true;
+      if (e.button === 0) mouseFocus = true;
+    }
+    e.preventDefault();
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    var pt = localPos(e.clientX, e.clientY);
+    if (e.pointerType === 'touch') {
+      if (touch.on && e.pointerId === touch.id) {
+        touch.x = pt.x - touch.ox;
+        touch.y = pt.y - touch.oy;
+        var l = Math.hypot(touch.x, touch.y);
+        if (l > 46) { touch.x *= 46 / l; touch.y *= 46 / l; }
+      }
+    } else {
+      mouse.x = pt.x; mouse.y = pt.y; mouse.active = true;
+    }
+  });
+  function endPointer(e) {
+    if (e && e.pointerType === 'touch' && touch.on && (e.pointerId === touch.id || e.type === 'pointercancel')) {
+      touch.on = false; touch.id = null; touch.x = 0; touch.y = 0;
+    } else if (e && e.pointerType !== 'touch') {
+      if (e.button === 0 || e.type === 'pointercancel') mouseFocus = false;
+    }
+  }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  window.addEventListener('pointerup', function (e) { if (e.pointerType !== 'touch') mouseFocus = false; });
+  canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  canvas.addEventListener('pointerleave', function () { if (lastPointer === 'mouse' && !mouseFocus) mouse.active = false; });
+
+  window.addEventListener('keydown', function (e) {
+    var k = e.key.toLowerCase();
+    if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'e'].indexOf(k) !== -1) {
+      if (S.running && !S.paused && !S.over) e.preventDefault();
+    }
+    if (k === 'p' || k === 'escape') { if (S.running && !S.over) { togglePause(); e.preventDefault(); } return; }
+    if (k === 'e') eDown = true;
+    if (k === ' ') spaceDown = true;
+    if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].indexOf(k) !== -1) keys[k] = true;
+  });
+  window.addEventListener('keyup', function (e) {
+    var k = e.key.toLowerCase();
+    if (k === 'e') eDown = false;
+    if (k === ' ') spaceDown = false;
+    keys[k] = false;
+  });
+  window.addEventListener('blur', function () {
+    keys = {}; mouseFocus = false; spaceDown = false; eDown = false; promptHeld = false; touch.on = false; touchFocus = false;
+  });
+
+  var focusBtn = $('#btnFocus');
+  if (focusBtn) {
+    focusBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); markTouchMode(); touchFocus = true; focusBtn.classList.add('is-on'); try { focusBtn.setPointerCapture(e.pointerId); } catch (err) {} });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { focusBtn.addEventListener(ev, function () { touchFocus = false; focusBtn.classList.remove('is-on'); }); });
+  }
+  var promptBtn = $('#prompt');
+  if (promptBtn) {
+    promptBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); promptHeld = true; });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { promptBtn.addEventListener(ev, function () { promptHeld = false; }); });
+    promptBtn.addEventListener('click', function (e) { e.preventDefault(); });
+  }
+
+  /* ----------------------------- helpers ----------------------------- */
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function angleDiff(a, b) { var d = a - b; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtDuration(sec) { var s = Math.max(0, Math.floor(sec)); return pad2(Math.floor(s / 60)) + ':' + pad2(s % 60); }
+  function stationClock() { var c = 3 * 3600 + 42 * 60 + Math.floor(S.elapsed * 180); return pad2(Math.floor(c / 3600)) + ':' + pad2(Math.floor((c % 3600) / 60)); }
+  function dawnRemain() { return fmtDuration(Math.max(0, S.duration - S.elapsed)); }
+  function text(el, v) { if (el && el.textContent !== v) el.textContent = v; }
+  function hudToast(msg, kind) {
+    S.toastText = msg; S.toastKind = kind || ''; S.toastT = 2.4;
+    var el = $('#hudToast');
+    if (el) { el.textContent = msg; el.className = 'gp-hud-toast is-on' + (kind ? ' is-' + kind : ''); }
+  }
+  function ring(x, y, color, maxR) { S.rings.push({ x: x, y: y, r: 6, maxR: maxR || 80, life: 0.55, max: 0.55, color: color || '#e6a94a' }); }
+  function burst(x, y, color, n, speed) {
+    for (var i = 0; i < n; i += 1) {
+      var a = Math.random() * TAU; var sp = (0.35 + Math.random() * 0.65) * (speed || 100);
+      S.particles.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 20, life: 0.35 + Math.random() * 0.4, max: 0.75, size: 1 + Math.random() * 2.2, color: color || '#ffc46b' });
+    }
+  }
+  function softDot(x, y, r, color, a, mode) {
+    ctx.save(); ctx.globalCompositeOperation = mode || 'screen';
+    var g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = a; ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.restore();
+  }
+
+  /* ----------------------------- start / finish ----------------------------- */
+  function startGame() {
+    S = freshState();
+    S.running = true;
+    $('#startOverlay').hidden = true;
+    $('#endOverlay').hidden = true;
+    $('#pauseOverlay').hidden = true;
+    $('#hud').hidden = false;
+    $('#btnFocus').classList.remove('is-on');
+    keys = {}; mouseFocus = false; spaceDown = false; eDown = false; promptHeld = false; touch.on = false; touchFocus = false;
+    lastHud = 0;
+    S.spawnT = 2.8;
+    syncHud(true);
+  }
+  function finish(result) {
+    if (S.over) return;
+    S.over = true; S.running = false; S.result = result;
+    $('#hud').hidden = true;
+    $('#startOverlay').hidden = true;
+    $('#pauseOverlay').hidden = true;
+    var end = $('#endOverlay');
+    end.hidden = false;
+    end.classList.remove('gp-end--win', 'gp-end--lose');
+    var win = result === 'dawn';
+    end.classList.add(win ? 'gp-end--win' : 'gp-end--lose');
+    $('#endKicker').textContent = win ? '06:00 · SHIFT COMPLETE' : (result === 'overrun' ? 'PERIMETER LOST · 围栏失守' : 'SHIFT LOST · 你没能等到天亮');
+    $('#endTitle').textContent = win ? '天亮了。' : (result === 'overrun' ? '灯灭了。' : '你没能等到天亮。');
+    $('#endEn').textContent = win ? 'DAWN BREAKS' : (result === 'overrun' ? 'THE PERIMETER IS LOST' : 'THE NIGHT TOOK YOU');
+    $('#endBody').textContent = win
+      ? '风停的时候，三盏灯还亮着。你在值班簿上写下：灯还亮着，人回来了。'
+      : (result === 'overrun'
+        ? '围栏的缺口越扩越大，林线里的脚步不再躲藏。下一次，先点亮最近的那盏灯。'
+        : '手电落在泥里，光柱慢慢偏向了别处。灯还亮着，可值班的人不在了。');
+    $('#endSurvived').textContent = fmtDuration(S.elapsed);
+    $('#endRelit').textContent = String(S.relit);
+    $('#endRepelled').textContent = String(S.repelled);
+    $('#endHp').textContent = Math.max(0, S.hp) + ' / ' + S.maxHp;
+  }
+  function togglePause() {
+    if (!S.running || S.over) return;
+    S.paused = !S.paused;
+    $('#pauseOverlay').hidden = !S.paused;
+    if (S.paused) { mouseFocus = false; touchFocus = false; eDown = false; promptHeld = false; }
+  }
+
+  /* ----------------------------- update ----------------------------- */
+  function spawnCreature() {
+    var top = Math.random() < 0.72;
+    var c = {
+      x: top ? 140 + Math.random() * 720 : (Math.random() < 0.5 ? 52 : 948),
+      y: top ? 182 + Math.random() * 12 : 260 + Math.random() * 260,
+      dazzle: 0, flee: 0, fx: 0, fy: 0, phase: Math.random() * TAU,
+      alpha: 1, t: 0, inBeam: 0, lit: 0, hitting: 0
+    };
+    c.y = Math.min(c.y, 300);
+    S.creatures.push(c);
+  }
+  function update(dt) {
+    if (S.hitStop > 0) { S.hitStop -= dt; return; }
+    S.elapsed += dt;
+    if (S.elapsed >= S.duration) { finish('dawn'); return; }
+    var p = S.player;
+    // decay timers
+    p.invuln = Math.max(0, p.invuln - dt);
+    S.shake = Math.max(0, S.shake - dt * 46);
+    S.hurt = Math.max(0, S.hurt - dt * 3.2);
+    S.flash = Math.max(0, S.flash - dt * 2.5);
+    S.toastT = Math.max(0, S.toastT - dt);
+    if (S.toastT <= 0) { var ht = $('#hudToast'); if (ht) ht.classList.remove('is-on'); }
+
+    // ---- lamps ----
+    for (var i = 0; i < S.lamps.length; i += 1) {
+      var l = S.lamps[i];
+      l.fuel = Math.max(0, l.fuel - 3.6 * dt);
+      if (l.fuel < 100 && l.fuel > 0) l.flick = 0;
+    }
+    var dark = 0;
+    for (var j = 0; j < S.lamps.length; j += 1) if (S.lamps[j].fuel <= 0) dark += 1;
+    if (dark > 0) S.breach = Math.min(100, S.breach + (6 + dark * 2.5) * dt);
+    else S.breach = Math.max(0, S.breach - 5.5 * dt);
+    if (S.breach >= 100) { finish('overrun'); return; }
+
+    // ---- movement ----
+    var mx = 0, my = 0;
+    if (keys['a'] || keys['arrowleft']) mx -= 1;
+    if (keys['d'] || keys['arrowright']) mx += 1;
+    if (keys['w'] || keys['arrowup']) my -= 1;
+    if (keys['s'] || keys['arrowdown']) my += 1;
+    if (touch.on) { mx += touch.x / 34; my += touch.y / 34; }
+    var mag = Math.hypot(mx, my);
+    if (mag > 1) { mx /= mag; my /= mag; mag = 1; }
+    p.moving = mag > 0.08;
+    if (p.moving) {
+      p.x = clamp(p.x + mx * 178 * dt, 48, 952);
+      p.y = clamp(p.y + my * 152 * dt, 208, 592);
+      p.step += dt * (6.2 + mag * 3.4);
+    }
+
+    // ---- aim ----
+    var nearest = null, nd = 1e9;
+    S.creatures.forEach(function (c) { if (c.flee > 0) return; var d = Math.hypot(c.x - p.x, c.y - p.y); if (d < nd) { nd = d; nearest = c; } });
+    if (touchMode || !mouse.active) {
+      if (nearest) p.aim = Math.atan2(nearest.y - p.y, nearest.x - p.x);
+      else if (p.moving && (mx || my)) p.aim = Math.atan2(my, mx);
+      else p.aim = -Math.PI / 2 + Math.sin(S.elapsed * 0.7) * 0.25;
+    } else {
+      p.aim = Math.atan2(mouse.y - p.y, mouse.x - p.x);
+    }
+
+    // ---- focus battery ----
+    var wantFocus = (mouseFocus || spaceDown || touchFocus);
+    var focus = wantFocus && S.battery > 0 && !S.depleted;
+    if (focus) {
+      S.battery = Math.max(0, S.battery - 20 * dt);
+      if (S.battery <= 0) { S.depleted = true; hudToast('手电电量耗尽 · 松开让它回充', 'danger'); }
+    } else {
+      S.battery = Math.min(100, S.battery + 12 * dt);
+      if (S.depleted && S.battery > 16) S.depleted = false;
+    }
+    S.focus = focus;
+
+    // ---- relight channel ----
+    var near = -1, nearD = 1e9;
+    S.lamps.forEach(function (l, idx) {
+      var d = Math.hypot(l.x - p.x, l.y + 24 - p.y);
+      if (l.fuel < 60 && d < 82 && d < nearD) { nearD = d; near = idx; }
+    });
+    S.nearLamp = near;
+    var wantRelight = eDown || promptHeld;
+    if (near >= 0 && wantRelight && S.running) {
+      S.channel += dt;
+      if (S.channel >= 0.55) {
+        var lamp = S.lamps[near];
+        lamp.fuel = 100;
+        S.relit += 1;
+        S.channel = 0;
+        S.shake = 5;
+        S.flash = 0.8;
+        ring(lamp.x, lamp.y + 20, '#ffc46b', 110);
+        burst(lamp.x, lamp.y - 4, '#ffc46b', 18, 110);
+        hudToast(lamp.id + ' 重新点燃 · 灯还亮着', '');
+        S.tutorial = Math.max(S.tutorial, 2);
+      }
+    } else {
+      S.channel = Math.max(0, S.channel - dt * 2.4);
+    }
+
+    // ---- spawn ----
+    S.spawnT -= dt;
+    if (S.spawnT <= 0 && S.creatures.length < 5 && S.elapsed < S.duration - 4) {
+      spawnCreature();
+      S.spawnT = Math.max(4.2, 6.6 - S.elapsed * 0.035);
+    }
+
+    // ---- creatures ----
+    var beamLen = focus ? 380 : (S.battery > 0 ? 310 : 230);
+    var beamHalf = focus ? 0.5 : 0.38;
+    for (var k = S.creatures.length - 1; k >= 0; k -= 1) {
+      var c = S.creatures[k];
+      c.t += dt;
+      if (c.flee > 0) {
+        c.flee -= dt;
+        c.x += c.fx * 110 * dt;
+        c.y += c.fy * 110 * dt;
+        c.alpha = clamp(c.flee / 0.55, 0, 1);
+        if (c.flee <= 0) S.creatures.splice(k, 1);
+        continue;
+      }
+      var dx = p.x - c.x, dy = p.y - c.y;
+      var dist = Math.hypot(dx, dy) || 1;
+      var ux = dx / dist, uy = dy / dist;
+      var ang = Math.atan2(dy, dx); // facing from creature toward player
+      var angToC = Math.atan2(c.y - p.y, c.x - p.x); // player's view: is the creature in the torch cone?
+      var inBeam = S.battery > 0 && dist < beamLen && Math.abs(angleDiff(angToC, p.aim)) < beamHalf;
+      c.inBeam = inBeam ? 1 : 0;
+      // lit lamp near?
+      var litNear = 0;
+      S.lamps.forEach(function (l) { if (l.fuel > 0 && Math.hypot(l.x - c.x, l.y + 20 - c.y) < 176) litNear += 1; });
+      c.lit = litNear ? 1 : 0;
+      var speed = 36 + 16 * (S.elapsed / S.duration);
+      if (litNear) speed *= 0.5;
+      if (dark === 3) speed *= 1.08;
+      if (inBeam) {
+        speed *= focus ? 0.08 : 0.42;
+        c.dazzle = Math.min(100, c.dazzle + dt * (focus ? 120 : 46));
+        c.x -= ux * dt * (focus ? 74 : 28);
+        c.y -= uy * dt * (focus ? 74 : 28);
+      } else {
+        c.dazzle = Math.max(0, c.dazzle - dt * 10);
+      }
+      if (c.dazzle >= 100 && c.flee <= 0) {
+        c.flee = 1.05; c.fx = -ux * 0.65 + (Math.random() - 0.5) * 0.4; c.fy = -uy - 0.3;
+        S.repelled += 1;
+        ring(c.x, c.y, '#6fb0a0', 46);
+        burst(c.x, c.y, '#8fd2c2', 10, 80);
+        hudToast('它退回林线了 · 驱离 +1', '');
+        continue;
+      }
+      // drift & chase
+      c.x += ux * speed * dt + Math.sin(c.t * 2.1 + c.phase) * dt * 9;
+      c.y += uy * speed * dt + Math.cos(c.t * 1.7 + c.phase) * dt * 7;
+      c.x = clamp(c.x, 30, 970); c.y = clamp(c.y, 174, 596);
+      // contact
+      if (dist < 30 && p.invuln <= 0) {
+        S.hp -= 1;
+        p.invuln = 1.45;
+        S.hitStop = 0.065;
+        S.shake = 13;
+        S.hurt = 1;
+        c.x -= ux * 92; c.y -= uy * 92; c.dazzle = 0;
+        c.flee = 0.85; c.fx = -ux * 0.7 + (Math.random() - 0.5) * 0.3; c.fy = -uy - 0.2;
+        ring(p.x, p.y, '#d2503b', 60);
+        burst(p.x, p.y, '#d2503b', 14, 120);
+        hudToast('被扑中 · 生命 -1', 'danger');
+        if (S.hp <= 0) { finish('taken'); return; }
+      }
+    }
+
+    // ---- particles / rings ----
+    for (var a = S.particles.length - 1; a >= 0; a -= 1) {
+      var pt = S.particles[a];
+      pt.life -= dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 26 * dt; pt.vx *= 0.985;
+      if (pt.life <= 0) S.particles.splice(a, 1);
+    }
+    for (var b = S.rings.length - 1; b >= 0; b -= 1) {
+      var rg = S.rings[b]; rg.life -= dt; rg.r = 6 + (1 - rg.life / rg.max) * rg.maxR;
+      if (rg.life <= 0) S.rings.splice(b, 1);
+    }
+    S.tutorial = Math.max(0, S.tutorial - dt);
+  }
+
+  /* ----------------------------- draw ----------------------------- */
+  function drawLampLight(t) {
+    S.lamps.forEach(function (l, i) {
+      if (l.fuel <= 0) return;
+      var low = l.fuel < 25;
+      var fl = low ? 0.68 + 0.32 * Math.sin(t * 17 + i * 2.1) * Math.sin(t * 5.3 + i) : 1;
+      // ground pool
+      softDot(l.x, l.y + 48, 205, 'rgba(255,190,104,0.2)', 0.95 * fl, 'screen');
+      softDot(l.x, l.y + 34, 92, 'rgba(255,214,150,0.26)', 0.9 * fl, 'screen');
+      // cone from lantern downward
+      var gr = ctx.createLinearGradient(l.x, l.y - 20, l.x, l.y + 195);
+      gr.addColorStop(0, 'rgba(255,196,107,' + (0.24 * fl) + ')');
+      gr.addColorStop(0.55, 'rgba(255,190,104,' + (0.09 * fl) + ')');
+      gr.addColorStop(1, 'rgba(255,190,104,0)');
+      ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = gr;
+      ctx.beginPath(); ctx.moveTo(l.x - 9, l.y - 20); ctx.lineTo(l.x - 148, l.y + 200); ctx.lineTo(l.x + 148, l.y + 200); ctx.lineTo(l.x + 9, l.y - 20); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    });
+  }
+  function drawLamps(t) {
+    S.lamps.forEach(function (l, i) {
+      var lit = l.fuel > 0;
+      var low = lit && l.fuel < 25;
+      var fl = lit ? (low ? 0.66 + 0.34 * Math.abs(Math.sin(t * 18 + i * 2.4)) : 1) : 0;
+      // shadow + post
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.52)';
+      ctx.beginPath(); ctx.ellipse(l.x + 5, l.y + 30, 16, 6, 0, 0, TAU); ctx.fill();
+      // post: slight top-down foreshortened mast
+      ctx.fillStyle = '#030a08';
+      ctx.fillRect(l.x - 3.2, l.y - 22, 6.4, 54);
+      ctx.fillStyle = '#34483b';
+      ctx.fillRect(l.x - 2.6, l.y - 22, 1.7, 52);
+      // crossbraces
+      ctx.strokeStyle = '#050d0a'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(l.x - 9, l.y + 20); ctx.lineTo(l.x + 9, l.y - 10); ctx.moveTo(l.x + 9, l.y + 20); ctx.lineTo(l.x - 9, l.y - 10); ctx.stroke();
+      // lantern housing
+      ctx.fillStyle = '#050d0a';
+      ctx.beginPath(); ctx.moveTo(l.x - 12, l.y - 25); ctx.lineTo(l.x + 12, l.y - 25); ctx.lineTo(l.x + 8, l.y - 42); ctx.lineTo(l.x - 8, l.y - 42); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#0b1511'; ctx.fillRect(l.x - 9, l.y - 42, 18, 4);
+      ctx.fillStyle = lit ? (low ? 'rgb(255,170,96)' : 'rgb(255,219,155)') : '#1a211c';
+      ctx.globalAlpha = lit ? 0.72 + fl * 0.28 : 1;
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(l.x - 6.5, l.y - 39, 13, 13, 2) : ctx.rect(l.x - 6.5, l.y - 39, 13, 13); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#030807'; ctx.lineWidth = 1.4; ctx.strokeRect(l.x - 6.5, l.y - 39, 13, 13);
+      ctx.fillStyle = lit ? '#fff4d4' : '#26312a';
+      ctx.fillRect(l.x - 1, l.y - 39, 2, 13); ctx.fillRect(l.x - 6.5, l.y - 33.5, 13, 2);
+      // rain cap
+      ctx.fillStyle = '#07100c'; ctx.beginPath(); ctx.moveTo(l.x - 13, l.y - 42); ctx.lineTo(l.x, l.y - 48); ctx.lineTo(l.x + 13, l.y - 42); ctx.closePath(); ctx.fill();
+      // fuel gauge ring on the base
+      var ringR = 18;
+      ctx.strokeStyle = 'rgba(236,229,211,0.18)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(l.x, l.y + 22, ringR, 0, TAU); ctx.stroke();
+      if (l.fuel > 0) {
+        ctx.strokeStyle = low ? '#ef5b42' : '#e6a94a'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(l.x, l.y + 22, ringR, -Math.PI / 2, -Math.PI / 2 + TAU * (l.fuel / 100)); ctx.stroke();
+      }
+      // label chip
+      ctx.fillStyle = 'rgba(5,12,10,0.82)';
+      ctx.fillRect(l.x - 17, l.y + 44, 34, 15);
+      ctx.strokeStyle = 'rgba(214,203,178,0.25)'; ctx.lineWidth = 1; ctx.strokeRect(l.x - 17, l.y + 44, 34, 15);
+      ctx.fillStyle = lit ? 'rgba(255,215,154,0.92)' : 'rgba(236,229,211,0.45)';
+      ctx.font = '700 9px "Avenir Next Condensed","Arial Narrow",sans-serif';
+      ctx.textAlign = 'center'; ctx.fillText(l.id, l.x, l.y + 55);
+      ctx.textAlign = 'left';
+      // relight progress arc (channeling)
+      if (S.nearLamp === i && S.channel > 0) {
+        ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(l.x, l.y + 22, 24, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(S.channel / 0.55, 0, 1)); ctx.stroke();
+      }
+      ctx.restore();
+    });
+  }
+  function drawBeam(t) {
+    var p = S.player;
+    var ox = p.x + Math.cos(p.aim) * 16;
+    var oy = p.y - 9 + Math.sin(p.aim) * 16;
+    var focus = !!S.focus;
+    var len = focus ? 380 : (S.battery > 0 ? 310 : 230);
+    var half = focus ? 0.5 : 0.38;
+    var a0 = focus ? 0.3 : 0.16;
+    var g = ctx.createLinearGradient(ox, oy, ox + Math.cos(p.aim) * len, oy + Math.sin(p.aim) * len);
+    g.addColorStop(0, 'rgba(255,226,170,' + a0 + ')');
+    g.addColorStop(0.55, 'rgba(255,220,160,' + (a0 * 0.45) + ')');
+    g.addColorStop(1, 'rgba(255,220,160,0)');
+    ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(ox, oy);
+    ctx.arc(ox, oy, len, p.aim - half, p.aim + half); ctx.closePath(); ctx.fill();
+    // inner hot cone
+    var g2 = ctx.createLinearGradient(ox, oy, ox + Math.cos(p.aim) * len * 0.8, oy + Math.sin(p.aim) * len * 0.8);
+    g2.addColorStop(0, 'rgba(255,240,206,' + (a0 * 0.9) + ')'); g2.addColorStop(1, 'rgba(255,240,206,0)');
+    ctx.fillStyle = g2;
+    ctx.beginPath(); ctx.moveTo(ox, oy); ctx.arc(ox, oy, len * 0.8, p.aim - half * 0.46, p.aim + half * 0.46); ctx.closePath(); ctx.fill();
+    // dust in beam
+    for (var i = 0; i < 14; i += 1) {
+      var tt = (i + 0.5) / 14;
+      var jitter = Math.sin(t * 0.7 + i * 2.3) * 0.16;
+      var bx = ox + Math.cos(p.aim + jitter) * len * tt * (0.55 + 0.4 * ((i * 37) % 10) / 10);
+      var by = oy + Math.sin(p.aim + jitter) * len * tt * 0.8;
+      ctx.fillStyle = 'rgba(255,235,200,' + (0.12 + 0.12 * Math.sin(t * 2 + i)) + ')';
+      ctx.beginPath(); ctx.arc(bx, by, 1 + (i % 2), 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+    // source glow
+    softDot(ox, oy, focus ? 34 : 22, 'rgba(255,225,170,0.8)', 0.9, 'screen');
+  }
+  function drawRanger(t) {
+    var p = S.player;
+    var walk = Math.sin(p.step) * (p.moving ? 4 : 0);
+    var bob = p.moving ? Math.abs(Math.sin(p.step)) * 1.3 : Math.sin(t * 1.8) * 0.5;
+    var blink = p.invuln > 0 && Math.floor(t * 14) % 2 === 0;
+    ctx.save();
+    // shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.beginPath(); ctx.ellipse(p.x + 2, p.y + 8, 18, 8, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = blink ? 0.55 : 1;
+    ctx.translate(p.x, p.y - 8 + bob);
+    ctx.rotate(p.aim + Math.PI / 2); // sprite faces "up" in local coords, aim rotates
+    // legs (behind)
+    ctx.fillStyle = '#1c251b';
+    ctx.beginPath(); ctx.ellipse(-6 + walk * 0.5, 10, 4.6, 8, 0.15, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(6 - walk * 0.5, 10, 4.6, 8, -0.15, 0, TAU); ctx.fill();
+    // backpack
+    ctx.fillStyle = '#22281b';
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-9, 3, 18, 15, 4) : ctx.rect(-9, 3, 18, 15); ctx.fill();
+    ctx.strokeStyle = 'rgba(180,160,110,0.36)'; ctx.lineWidth = 1.2; ctx.strokeRect(-7, 5, 14, 10);
+    // coat / torso
+    ctx.fillStyle = '#4b4d34';
+    ctx.beginPath(); ctx.ellipse(0, -2, 11, 14, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(190,176,120,0.35)';
+    ctx.beginPath(); ctx.ellipse(-3, -6, 5, 7, -0.3, 0, TAU); ctx.fill();
+    // shoulders / arms: right arm extends flashlight toward aim (local up)
+    ctx.strokeStyle = '#3d4230'; ctx.lineWidth = 5.2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(8, -5); ctx.lineTo(9, -15); ctx.stroke();
+    ctx.strokeStyle = '#2a2f22'; ctx.lineWidth = 4.2;
+    ctx.beginPath(); ctx.moveTo(-8, -4); ctx.lineTo(-7, -12); ctx.stroke();
+    // flashlight body
+    ctx.fillStyle = '#101411'; ctx.fillRect(6, -22, 6, 9);
+    ctx.fillStyle = '#ffd9a0'; ctx.fillRect(7, -24, 4, 2);
+    // head + ranger hat
+    ctx.fillStyle = '#b79a73';
+    ctx.beginPath(); ctx.arc(0, -14, 6.4, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#333a28';
+    ctx.beginPath(); ctx.ellipse(0, -17, 10, 4.6, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, -20, 6.4, 4.6, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(230,169,74,0.46)'; ctx.fillRect(-10, -17.5, 20, 1.4);
+    // collar + rim
+    ctx.strokeStyle = 'rgba(236,210,156,0.4)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(0, -14, 7.4, -2.5, -0.7); ctx.stroke();
+    ctx.restore();
+  }
+  function drawStalker(c, t) {
+    var p = S.player;
+    var ang = Math.atan2(p.y - c.y, p.x - c.x);
+    var wob = Math.sin(t * 3.4 + c.phase) * 0.12;
+    var bob = Math.sin(t * 6.4 + c.phase) * 1.2;
+    ctx.save();
+    // shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.beginPath(); ctx.ellipse(c.x, c.y + 10, 27, 10, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = c.alpha;
+    ctx.translate(c.x, c.y + bob);
+    ctx.rotate(ang + wob);
+    var lit = c.inBeam;
+    var body = lit ? '#1b2a20' : '#0b1712';
+    var rim = lit ? 'rgba(255,210,140,0.72)' : 'rgba(111,176,160,0.36)';
+    // tail
+    ctx.strokeStyle = body; ctx.lineWidth = 5.6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-16, 0); ctx.quadraticCurveTo(-36, Math.sin(t * 4 + c.phase) * 10, -50, Math.sin(t * 3 + c.phase) * 15); ctx.stroke();
+    ctx.strokeStyle = rim; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(-18, -1); ctx.quadraticCurveTo(-36, Math.sin(t * 4 + c.phase) * 10 - 2, -48, Math.sin(t * 3 + c.phase) * 15 - 2); ctx.stroke();
+    // back legs + front legs
+    ctx.strokeStyle = body; ctx.lineWidth = 5;
+    for (var i = 0; i < 2; i += 1) {
+      var s = i === 0 ? -1 : 1;
+      var legSw = Math.sin(t * 7 + c.phase + i * 1.6) * 5;
+      ctx.beginPath(); ctx.moveTo(-10, s * 8); ctx.lineTo(-15 + legSw, s * 17); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(9, s * 7); ctx.lineTo(14 - legSw, s * 15); ctx.stroke();
+      ctx.fillStyle = '#050b08'; ctx.beginPath(); ctx.ellipse(-15 + legSw, s * 17, 4.5, 2.4, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#050b08'; ctx.beginPath(); ctx.ellipse(14 - legSw, s * 15, 4.4, 2.3, 0, 0, TAU); ctx.fill();
+    }
+    // body
+    ctx.fillStyle = body;
+    ctx.beginPath(); ctx.ellipse(0, 0, 21, 12.5, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = lit ? '#283b2a' : '#102019';
+    ctx.beginPath(); ctx.ellipse(-3, -3, 13, 6.4, -0.12, 0, TAU); ctx.fill();
+    // haunches
+    ctx.fillStyle = body;
+    ctx.beginPath(); ctx.ellipse(-8, 7, 8, 6, 0.2, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-8, -7, 8, 6, -0.2, 0, TAU); ctx.fill();
+    // shoulders
+    ctx.beginPath(); ctx.ellipse(9, 7, 7, 5, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(9, -7, 7, 5, 0, 0, TAU); ctx.fill();
+    // spines
+    ctx.fillStyle = lit ? '#3f5135' : '#1a2b21';
+    for (var j = 0; j < 4; j += 1) {
+      var sx = -12 + j * 7;
+      ctx.beginPath(); ctx.moveTo(sx - 3, -10); ctx.lineTo(sx, -17 - (j % 2) * 2); ctx.lineTo(sx + 4, -9); ctx.closePath(); ctx.fill();
+    }
+    // neck + head
+    ctx.fillStyle = body;
+    ctx.beginPath(); ctx.ellipse(19, 0, 10, 7.2, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(28, 0, 7.4, 5, 0.02, 0, TAU); ctx.fill();
+    // jaw
+    ctx.fillStyle = '#0a1410'; ctx.beginPath(); ctx.ellipse(30, 3.4, 5.4, 2.6, 0.1, 0, TAU); ctx.fill();
+    // ears / horns
+    ctx.fillStyle = body; ctx.beginPath(); ctx.moveTo(15, -5); ctx.lineTo(12, -14); ctx.lineTo(19, -7); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(15, 5); ctx.lineTo(12, 14); ctx.lineTo(19, 7); ctx.closePath(); ctx.fill();
+    // rim light
+    ctx.strokeStyle = rim; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.ellipse(-2, -1, 21, 12, 0, Math.PI * 1.02, Math.PI * 1.86); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(20, 0, 10, 7, 0, Math.PI * 1.0, Math.PI * 1.75); ctx.stroke();
+    // eyes (amber, glow)
+    ctx.fillStyle = '#ffd27a';
+    ctx.beginPath(); ctx.ellipse(24, -3.4, 1.7, 1.3, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(24, 3.4, 1.7, 1.3, 0, 0, TAU); ctx.fill();
+    ctx.restore();
+    // eye glow in world space
+    softDot(c.x + Math.cos(ang) * 24, c.y + bob + Math.sin(ang) * 24, 13 + (lit ? 6 : 0), 'rgba(255,196,110,0.9)', 0.72 * c.alpha, 'screen');
+    softDot(c.x + Math.cos(ang) * 24, c.y + bob + Math.sin(ang) * 24, 4, '#ffe5b0', 0.9 * c.alpha, 'screen');
+    // dazzle arc
+    if (c.dazzle > 1 && c.flee <= 0) {
+      ctx.save(); ctx.translate(c.x, c.y - 26); ctx.strokeStyle = 'rgba(111,176,160,0.3)'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(0, 0, 13, -Math.PI, Math.PI); ctx.stroke();
+      ctx.strokeStyle = '#8fd2c2'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.arc(0, 0, 13, -Math.PI, -Math.PI + Math.PI * clamp(c.dazzle / 100, 0, 1)); ctx.stroke();
+      ctx.restore();
+    }
+  }
+  function drawFx() {
+    // rings
+    S.rings.forEach(function (r) {
+      var a = clamp(r.life / r.max, 0, 1);
+      ctx.save(); ctx.globalCompositeOperation = 'screen';
+      ctx.strokeStyle = r.color; ctx.globalAlpha = a * 0.8; ctx.lineWidth = 2 + a * 2;
+      ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, TAU); ctx.stroke(); ctx.restore();
+    });
+    // particles
+    S.particles.forEach(function (pt) {
+      var a = clamp(pt.life / pt.max, 0, 1);
+      ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = a;
+      ctx.fillStyle = pt.color; ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size * (0.5 + a * 0.6), 0, TAU); ctx.fill(); ctx.restore();
+    });
+    // floating embers near low/dark lamps
+    S.lamps.forEach(function (l, i) {
+      if (l.fuel > 25 || l.fuel <= 0) return;
+      for (var k = 0; k < 5; k += 1) {
+        var ph = (performance.now() * 0.001 * (0.4 + k * 0.07) + k * 1.7 + i) % 1;
+        ctx.fillStyle = 'rgba(255,180,110,' + (0.3 * (1 - ph)) + ')';
+        ctx.beginPath(); ctx.arc(l.x - 8 + k * 4 + Math.sin(ph * 9 + k) * 5, l.y - 30 - ph * 24, 1.2, 0, TAU); ctx.fill();
+      }
+    });
+  }
+  function draw(t) {
+    ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    var sh = S.shake;
+    var ox = sh > 0 ? (Math.random() - 0.5) * sh : 0;
+    var oy = sh > 0 ? (Math.random() - 0.5) * sh : 0;
+    ctx.save(); ctx.translate(ox, oy);
+    ctx.drawImage(ground, 0, 0, W, H);
+    // ambient dampening (so lamps read as light sources)
+    ctx.fillStyle = 'rgba(2,7,5,0.24)'; ctx.fillRect(0, 0, W, H);
+    drawLampLight(t);
+    drawLamps(t);
+    // creatures
+    for (var i = 0; i < S.creatures.length; i += 1) drawStalker(S.creatures[i], t);
+    drawBeam(t);
+    drawRanger(t);
+    drawFx();
+    // rain layer (over everything, below bloom)
+    if (!reduced) Nightfall.rain(ctx, W, H, t, { count: 115, color: '#cfe4e2', alpha: 0.82 });
+    else Nightfall.rain(ctx, W, H, 0.3, { count: 70, color: '#cfe4e2', alpha: 0.5 });
+    // bloom over lamps & flashlight source
+    S.lamps.forEach(function (l, k) {
+      if (l.fuel <= 0) return;
+      var low = l.fuel < 25;
+      var fl = low ? 0.7 + 0.3 * Math.sin(t * 16 + k) : 1;
+      softDot(l.x, l.y - 34, 44, 'rgba(255,212,140,0.85)', 0.55 * fl, 'screen');
+      softDot(l.x, l.y - 34, 15, 'rgba(255,246,220,0.95)', 0.9 * fl, 'screen');
+    });
+    // drifting ground mist
+    softDot(300, 300, 260, 'rgba(128,160,152,0.12)', 0.6, 'screen');
+    softDot(760, 280, 280, 'rgba(128,160,152,0.1)', 0.5, 'screen');
+    ctx.restore();
+    // hurt vignette handled by DOM
+  }
+
+  /* ----------------------------- HUD ----------------------------- */
+  var lastHud = 0, lastHudState = '';
+  function syncHud(force) {
+    if (!S) return;
+    text($('#hudClock'), stationClock());
+    text($('#hudRemain'), dawnRemain());
+    var dawn = $('#dawnBar'); if (dawn) dawn.style.width = Math.round(clamp(S.elapsed / S.duration, 0, 1) * 100) + '%';
+    var perim = Math.max(0, Math.round(100 - S.breach));
+    text($('#hudPerimeter'), String(perim));
+    var perimBar = $('#perimBar'); if (perimBar) perimBar.style.width = perim + '%';
+    var pt = $('#hudPerimeterTag');
+    if (pt) {
+      var pcls = perim >= 70 ? 'nf-tag--ok' : perim >= 35 ? 'nf-tag--warn' : 'nf-tag--danger';
+      var ptext = perim >= 70 ? '稳定' : perim >= 35 ? '受损' : '告急';
+      if (pt.className !== 'nf-tag ' + pcls) pt.className = 'nf-tag ' + pcls;
+      text(pt, ptext);
+    }
+    S.lamps.forEach(function (l) {
+      var el = document.querySelector('[data-hud-lamp="' + l.id + '"]');
+      if (el) {
+        var c = 'gp-lamp' + (l.fuel > 0 ? (l.fuel < 25 ? ' is-lit is-low' : ' is-lit') : '');
+        if (el.className !== c) el.className = c;
+      }
+    });
+    $$('#hudHp span').forEach(function (sp, idx) { sp.classList.toggle('is-on', idx < Math.ceil(S.hp)); });
+    var hpWrap = $('#hudHp'); if (hpWrap) hpWrap.setAttribute('aria-label', '生命值 ' + Math.max(0, S.hp) + ' / ' + S.maxHp);
+    var beam = $('#beamBar'); if (beam) beam.style.width = Math.round(S.battery) + '%';
+    text($('#hudRelit'), String(S.relit));
+    // prompt
+    var prompt = $('#prompt');
+    if (prompt) {
+      var near = S.running && !S.paused && !S.over ? S.nearLamp : -1;
+      prompt.hidden = near < 0;
+      if (near >= 0) {
+        var lamp = S.lamps[near];
+        text($('#promptText'), '按住重燃 ' + lamp.id + ' · 燃油 ' + Math.round(lamp.fuel) + '%');
+        var pb = $('#promptBar'); if (pb) pb.style.width = Math.round(clamp(S.channel / 0.55, 0, 1) * 100) + '%';
+      }
+    }
+    // hurt overlay
+    var hf = $('#hurtFx'); if (hf) hf.style.opacity = String(clamp(S.hurt, 0, 1) * 0.9);
+  }
+  function hudTick(now) {
+    if (S.running && !S.paused && !S.over) {
+      var key = [Math.floor(S.elapsed * 4), S.hp, Math.round(S.battery), Math.round(S.breach), Math.round(S.elapsed * 10) % 5, S.nearLamp, Math.round(S.channel * 20), S.relit, S.repelled].join('|');
+      if (key !== lastHudState || now - lastHud > 240) { lastHudState = key; lastHud = now; syncHud(); }
+    }
+  }
+
+  /* ----------------------------- loop ----------------------------- */
+  var lastTs = 0;
+  function frame(ts) {
+    requestAnimationFrame(frame);
+    if (!lastTs) lastTs = ts;
+    var dt = Math.min(0.05, Math.max(0.0001, (ts - lastTs) / 1000));
+    lastTs = ts;
+    if (S.running && !S.paused && !S.over) update(dt);
+    draw(ts / 1000);
+    hudTick(ts);
+  }
+
+  /* ----------------------------- wire up ----------------------------- */
+  $('#btnStart').addEventListener('click', startGame);
+  $('#btnAgain').addEventListener('click', startGame);
+  $('#btnPause').addEventListener('click', togglePause);
+  $('#btnResume').addEventListener('click', togglePause);
+  $('#btnQuit').addEventListener('click', function () {
+    S.paused = false; S.running = false; S.over = false;
+    $('#pauseOverlay').hidden = true; $('#hud').hidden = true; $('#startOverlay').hidden = false;
+    S = freshState();
+  });
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !S.running && $('#startOverlay') && !$('#startOverlay').hidden) startGame();
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && S.running && !S.paused && !S.over) togglePause();
+  });
+
+  // debug / QA handle (not used by gameplay)
+  window.__LASTLIGHT__ = {
+    get state() { return S; },
+    start: startGame,
+    finish: finish,
+    reset: function () { S = freshState(); }
+  };
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
