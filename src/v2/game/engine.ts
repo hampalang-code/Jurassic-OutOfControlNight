@@ -93,6 +93,27 @@ interface PlayerRuntime {
   medkitCd: number;
   stepT: number;
   breathT: number;
+  /** Presentation-only motion state (round 1 motion polish). */
+  vx: number;
+  vy: number;
+  moveBlend: number;
+  recoilT: number;
+  recoilKick: number;
+  meleeT: number;
+  meleeLungeT: number;
+  meleeDx: number;
+  meleeDy: number;
+  dodgeMaxT: number;
+  dodgeGhostT: number;
+}
+
+interface GhostRuntime {
+  id: string;
+  x: number;
+  y: number;
+  facing: number;
+  ttl: number;
+  max: number;
 }
 
 type DinoState = 'idle' | 'patrol' | 'wander' | 'alert' | 'chase' | 'attack' | 'stunned' | 'sedated' | 'flee' | 'dead';
@@ -151,6 +172,13 @@ interface DinoRuntime {
   breakCd: number;
   roarAnimT: number;
   roarCd: number;
+  /** Presentation-only motion state (never used by hit tests / gameplay). */
+  turnVis: number;
+  lungeVis: number;
+  lungeDx: number;
+  lungeDy: number;
+  lungeDist: number;
+  flinch: number;
 }
 
 interface PickupRuntime {
@@ -389,6 +417,8 @@ export class GameEngine {
       fireCd: 0, reloading: false, reloadT: 0, reloadMax: 0, hitFlash: 0, hurtT: 0,
       speedBoostT: 0, moving: false, sprinting: false, aimActive: false, hidden: false,
       battery: run.player.battery ?? 100, noiseT: 0, senseT: 0, medkitCd: 0, stepT: 0, breathT: 0,
+      vx: 0, vy: 0, moveBlend: 0, recoilT: 0, recoilKick: 0, meleeT: 0, meleeLungeT: 0, meleeDx: 0, meleeDy: 0,
+      dodgeMaxT: PLAYER_DODGE_DURATION, dodgeGhostT: 0,
     };
     this.flashOn = run.player.flashlightOn;
     this.exploredCols = Math.ceil(this.map.width / EXPLORE_CELL);
@@ -442,6 +472,11 @@ export class GameEngine {
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.running = false;
     this.paused = false;
+    this.hitStopT = 0;
+    this.slowMoT = 0;
+    this.kickX = 0;
+    this.kickY = 0;
+    this.ghosts = [];
     this.input.setEnabled(false);
     this.input.reset();
     this.host.audio.stopVoice();
@@ -494,10 +529,21 @@ export class GameEngine {
       // UI modality not driven by engine (e.g. pause/archive); hold simulation.
       return;
     }
-    this.time += dt;
-    this.playTime += dt;
-    this.run.timeSec = Math.round(this.playTime);
-    this.update(dt);
+    // Presentation-only hit-stop / slow-motion: freeze or slow simulation, keep rendering.
+    let simDt = dt;
+    if (this.hitStopT > 0) {
+      this.hitStopT = Math.max(0, this.hitStopT - dt);
+      simDt = 0;
+    } else if (this.slowMoT > 0) {
+      this.slowMoT = Math.max(0, this.slowMoT - dt);
+      simDt = dt * 0.34;
+    }
+    if (simDt > 0) {
+      this.time += simDt;
+      this.playTime += simDt;
+      this.run.timeSec = Math.round(this.playTime);
+      this.update(simDt);
+    }
     this.render(dt);
     this.hudAccum += dt;
     if (this.hudAccum >= 0.07) {
@@ -593,6 +639,13 @@ export class GameEngine {
   private rainNow = 0.4;
   private stormNow = 0;
   private stompCd = 0;
+  /** Presentation-only feedback timers (round 1 motion polish). */
+  private hitStopT = 0;
+  private slowMoT = 0;
+  private kickX = 0;
+  private kickY = 0;
+  private ghosts: GhostRuntime[] = [];
+  private ghostSeq = 0;
 
   /* --------------------------------- update -------------------------------- */
 
@@ -625,6 +678,13 @@ export class GameEngine {
     this.hurtValue = Math.max(0, this.hurtValue - dt * 2.4);
     this.dangerValue = Math.max(0, this.dangerValue - dt * 0.8);
     this.zapPadT = Math.max(0, this.zapPadT - dt);
+    const kickDamp = Math.exp(-dt * 15);
+    this.kickX *= kickDamp;
+    this.kickY *= kickDamp;
+    if (Math.abs(this.kickX) < 0.05) this.kickX = 0;
+    if (Math.abs(this.kickY) < 0.05) this.kickY = 0;
+    for (const g of this.ghosts) g.ttl -= dt;
+    if (this.ghosts.length) this.ghosts = this.ghosts.filter((g) => g.ttl > 0);
     for (const n of this.noises) n.ttl -= dt;
     this.noises = this.noises.filter((n) => n.ttl > 0);
     for (const l of this.timedLights) l.ttl -= dt;
@@ -674,6 +734,24 @@ export class GameEngine {
     return false;
   }
 
+  private currentWeaponId(): WeaponId {
+    const w = this.run.weapons;
+    if (w.active === 'primary1' && w.primary1) return w.primary1.id;
+    if (w.active === 'primary2' && w.primary2) return w.primary2.id;
+    return 'pistol';
+  }
+
+  /** Push a fading dodge afterimage (render-only; nothing in gameplay reads this list). */
+  private pushGhost(): void {
+    const p = this.player;
+    this.ghostSeq += 1;
+    this.ghosts.push({
+      id: makeId('ghost', this.ghostSeq), x: p.x, y: p.y,
+      facing: Math.atan2(p.dodgeDy, p.dodgeDx), ttl: 0.3, max: 0.3,
+    });
+    if (this.ghosts.length > 10) this.ghosts.splice(0, this.ghosts.length - 10);
+  }
+
   private updatePlayer(dt: number): void {
     const p = this.player;
     p.fireCd = Math.max(0, p.fireCd - dt);
@@ -686,6 +764,9 @@ export class GameEngine {
     p.noiseT = Math.max(0, p.noiseT - dt);
     p.senseT = Math.max(0, p.senseT - dt);
     p.breathT -= dt;
+    p.recoilT = Math.max(0, p.recoilT - dt);
+    p.meleeT = Math.max(0, p.meleeT - dt);
+    p.meleeLungeT = Math.max(0, p.meleeLungeT - dt);
     this.skillCd = Math.max(0, this.skillCd - dt);
     this.flash = Math.max(this.flash, 0);
 
@@ -730,8 +811,16 @@ export class GameEngine {
     let sprinting = false;
     if (p.dodging) {
       p.dodgeT -= dt;
-      dx = p.dodgeDx * PLAYER_DODGE_SPEED * dt;
-      dy = p.dodgeDy * PLAYER_DODGE_SPEED * dt;
+      // Ease-out burst: same total distance, fast launch + decelerating glide (avg speed = PLAYER_DODGE_SPEED).
+      const ease = Math.max(0, p.dodgeT / Math.max(0.001, p.dodgeMaxT));
+      dx = p.dodgeDx * PLAYER_DODGE_SPEED * 2 * ease * dt;
+      dy = p.dodgeDy * PLAYER_DODGE_SPEED * 2 * ease * dt;
+      p.dodgeGhostT -= dt;
+      if (p.dodgeGhostT <= 0) {
+        p.dodgeGhostT = 0.05;
+        this.pushGhost();
+        this.addEffect('dust', p.x, p.y + 8, { radius: 13, color: '#c4b79e', ttl: 0.34 });
+      }
       if (p.dodgeT <= 0) p.dodging = false;
     } else {
       const wantSprint = this.input.isSprinting() && moving && !this.input.isFiring() && p.stamina > 1 && !p.exhausted;
@@ -757,11 +846,16 @@ export class GameEngine {
           p.stepT = sprinting ? 0.27 : 0.39;
           this.host.audio.playSfx(sfxName('step'), { volume: sprinting ? 0.58 : 0.4, rate: 0.9 + this.rng() * 0.18 });
           this.emitNoise(p.x, p.y, sprinting ? 240 : 120, 'step');
+          this.addEffect('dust', p.x - Math.cos(p.facing) * 9, p.y - Math.sin(p.facing) * 9 + 7, {
+            radius: sprinting ? 14 : 9, color: sprinting ? '#c6b99f' : '#b6aa93', ttl: sprinting ? 0.42 : 0.3,
+          });
           if (sprinting) p.breathT = Math.max(p.breathT, 0.2);
         }
       }
     }
     p.sprinting = sprinting;
+    const prevX = p.x;
+    const prevY = p.y;
     if (dx || dy) {
       const pos = this.moveWithCollision(p.x, p.y, dx, dy, PLAYER_RADIUS);
       p.x = pos.x;
@@ -769,6 +863,12 @@ export class GameEngine {
     }
     p.x = clamp(p.x, 28, this.map.width - 28);
     p.y = clamp(p.y, 28, this.map.height - 28);
+    p.vx = (p.x - prevX) / Math.max(0.0001, dt);
+    p.vy = (p.y - prevY) / Math.max(0.0001, dt);
+    {
+      const targetBlend = moving || p.dodging ? 1 : 0;
+      p.moveBlend += (targetBlend - p.moveBlend) * Math.min(1, dt * (targetBlend > p.moveBlend ? 15 : 10));
+    }
     this.markExplored(p.x, p.y, 210);
     // live electric fences also endanger the player once power is restored
     if (this.flagsGet('powerOn') && this.zapPadT <= 0 && p.invulnT <= 0) {
@@ -799,12 +899,16 @@ export class GameEngine {
       const n = norm(ddx, ddy);
       p.dodging = true;
       p.dodgeT = PLAYER_DODGE_DURATION;
+      p.dodgeMaxT = PLAYER_DODGE_DURATION;
       p.dodgeDx = n.x;
       p.dodgeDy = n.y;
+      p.dodgeGhostT = 0;
       p.iframesT = PLAYER_DODGE_IFRAMES;
       p.stamina = Math.max(0, p.stamina - 14);
       p.fireCd = Math.max(p.fireCd, 0.16);
-      this.host.audio.playSfx(sfxName('dodge'), { volume: 0.7 });
+      this.host.audio.playSfx(sfxName('dodge'), { volume: 0.72 });
+      this.addEffect('dust', p.x, p.y + 8, { radius: 18, color: '#c8bba2', ttl: 0.42 });
+      this.addEffect('ring', p.x, p.y, { radius: 26, color: '#cfe8dc', ttl: 0.16 });
     }
 
     // ---- hidden ----
@@ -1051,12 +1155,28 @@ export class GameEngine {
         fromX: p.x, fromY: p.y, hitRadius: def.id === 'shotgun' ? 7 : 5,
       });
     }
-    this.addEffect('muzzle', originX, originY, { radius: def.id === 'shotgun' ? 58 : 42, color: '#ffd27a', ttl: 0.075 });
+    this.addEffect('muzzle', originX, originY, { radius: def.id === 'shotgun' ? 62 : 44, color: '#ffd27a', ttl: 0.075 });
     this.addEffect('tracer', originX, originY, { x2: originX + Math.cos(p.aim) * 90, y2: originY + Math.sin(p.aim) * 90, ttl: 0.06 });
+    // Presentation-only recoil: body/weapon kick + directional camera punch + smoke + ejected shell.
+    const kick = def.id === 'shotgun' ? 6.5 : def.id === 'rifle' ? 5.0 : def.id === 'flare' ? 3.6 : def.id === 'tranq' ? 2.6 : 2.2;
+    p.recoilT = 0.13;
+    p.recoilKick = kick;
+    this.kickX -= Math.cos(p.aim) * kick * 0.55;
+    this.kickY += Math.sin(p.aim) * kick * 0.55;
+    this.addEffect('smoke', originX + Math.cos(p.aim) * 8, originY + Math.sin(p.aim) * 8, { radius: def.id === 'shotgun' ? 24 : 13, color: '#b9b0a0', ttl: 0.34 });
+    if (def.id !== 'flare') {
+      const side = p.aim + Math.PI / 2;
+      this.addEffect('shell', p.x + Math.cos(p.aim) * 18 + Math.cos(side) * 10, p.y + Math.sin(p.aim) * 18 + Math.sin(side) * 10 - 10, {
+        radius: def.id === 'shotgun' ? 4.5 : 3.5, color: '#e6b45a', ttl: 0.5,
+      });
+      window.setTimeout(() => {
+        if (this.running && !this.paused) this.host.audio.playSfx(sfxName('shell_drop'), { volume: 0.22, rate: 1.02 + this.rng() * 0.14 });
+      }, 240);
+    }
     const gunSfx = def.id === 'pistol' ? 'gun_pistol' : def.id === 'shotgun' ? 'gun_shotgun' : def.id === 'rifle' ? 'gun_rifle' : def.id === 'tranq' ? 'gun_tranq' : 'gun_flare';
     this.host.audio.playSfx(sfxName(gunSfx), { volume: def.id === 'rifle' ? 0.82 : 0.7 });
     this.emitNoise(p.x, p.y, def.noise, 'gun');
-    this.renderer.shake(def.id === 'shotgun' ? 5 : def.id === 'rifle' ? 4.5 : 1.6, def.id === 'shotgun' ? 0.18 : 0.1);
+    this.renderer.shake(def.id === 'shotgun' ? 7 : def.id === 'rifle' ? 6 : def.id === 'flare' ? 4 : 2.2, def.id === 'shotgun' ? 0.2 : def.id === 'rifle' ? 0.14 : 0.1);
     if (def.id === 'flare') {
       this.spawnFlare(originX + Math.cos(p.aim) * 36, originY + Math.sin(p.aim) * 36);
     }
@@ -1078,7 +1198,16 @@ export class GameEngine {
     const isStun = toolId === 'stun';
     p.fireCd = def.fireInterval;
     p.noiseT = 1.6;
-    this.host.audio.playSfx(sfxName(isStun ? 'zap' : 'hammer'), { volume: 0.6 });
+    // Presentation-only swing: melee frame animation + forward lunge + dust + arc ring.
+    p.meleeT = 0.24;
+    p.meleeLungeT = 0.16;
+    p.meleeDx = Math.cos(p.aim);
+    p.meleeDy = Math.sin(p.aim);
+    this.addEffect('dust', p.x, p.y + 8, { radius: 14, color: '#c4b79e', ttl: 0.32 });
+    this.addEffect('ring', p.x + Math.cos(p.aim) * def.range * 0.72, p.y + Math.sin(p.aim) * def.range * 0.72, {
+      radius: 22, color: isStun ? '#9fe8ff' : '#ffe1a0', ttl: 0.14,
+    });
+    this.host.audio.playSfx(sfxName(isStun ? 'zap' : 'hammer'), { volume: 0.62 });
     this.emitNoise(p.x, p.y, def.noise, 'melee');
     this.addEffect('tracer', p.x + Math.cos(p.aim) * 20, p.y + Math.sin(p.aim) * 20, { x2: p.x + Math.cos(p.aim) * (def.range + 16), y2: p.y + Math.sin(p.aim) * (def.range + 16), ttl: 0.07, color: isStun ? '#9fe8ff' : '#ffe1a0' });
     let hitAny = false;
@@ -1103,10 +1232,14 @@ export class GameEngine {
       d.x = clamp(d.x + kx * 20, 26, this.map.width - 26);
       d.y = clamp(d.y + ky * 20, 26, this.map.height - 26);
       this.addEffect('blood', d.x, d.y - d.radius * 0.4, { radius: 20, ttl: 0.26 });
+      this.addEffect('ring', d.x, d.y, { radius: isStun ? 34 : 26, color: isStun ? '#9fe8ff' : '#ffe1a0', ttl: 0.16 });
     }
     if (hitAny) {
       this.host.audio.playSfx(sfxName('hit_flesh'), { volume: 0.62 });
-      this.renderer.shake(isStun ? 2 : 3.2, 0.12);
+      this.renderer.shake(isStun ? 2.6 : 4.2, 0.14);
+      this.hitStopT = Math.max(this.hitStopT, 0.042);
+      this.kickX -= Math.cos(p.aim) * 2.4;
+      this.kickY += Math.sin(p.aim) * 2.4;
     }
   }
 
@@ -1358,6 +1491,11 @@ export class GameEngine {
     if (d.dead || !d.active) return;
     d.hp = Math.max(0, d.hp - amount);
     d.hitFlash = 0.16;
+    d.flinch = Math.min(1, d.flinch + (opts.weak ? 1 : 0.55));
+    // Presentation-only impact weight; silent sources (fence/burn/tranq) stay clean.
+    if (!opts.silent && opts.source !== 'tranq' && opts.source !== 'fence') {
+      if (opts.weak) this.hitStopT = Math.max(this.hitStopT, d.species === 'trex' ? 0.036 : 0.03);
+    }
     d.aggroT = Math.max(d.aggroT, 7.5);
     d.lastSeenT = this.time;
     d.lastSeenX = this.player.x;
@@ -1421,6 +1559,25 @@ export class GameEngine {
     d.animT = 0;
     d.windupT = 0;
     d.corpseT = 0;
+    d.flinch = 0;
+    d.lungeVis = 0;
+    d.turnVis = 0;
+    const big = d.species === 'trex' || d.species === 'triceratops' || d.species === 'brachiosaurus';
+    this.hitStopT = Math.max(this.hitStopT, d.species === 'trex' ? 0.065 : 0.04);
+    if (d.species === 'trex') this.slowMoT = Math.max(this.slowMoT, 0.34);
+    else if (d.species === 'triceratops' || d.species === 'brachiosaurus') this.slowMoT = Math.max(this.slowMoT, 0.16);
+    this.addEffect('dust', d.x, d.y + 12, { radius: big ? 46 : 20, color: '#b9ac92', ttl: big ? 0.8 : 0.45 });
+    if (big) {
+      window.setTimeout(() => {
+        if (this.running && !this.paused) this.host.audio.playSfx(sfxName('body_fall'), { volume: d.species === 'trex' ? 0.82 : 0.55, rate: d.species === 'trex' ? 0.72 : 0.95 });
+      }, 260);
+      if (d.species === 'trex') {
+        this.addEffect('dust', d.x - 34, d.y + 26, { radius: 42, color: '#a99c84', ttl: 0.9 });
+        this.addEffect('dust', d.x + 38, d.y + 18, { radius: 38, color: '#b9ac92', ttl: 0.85 });
+        this.kickX += (this.rng() - 0.5) * 6;
+        this.kickY += 3;
+      }
+    }
     this.run.kills[d.species] = (this.run.kills[d.species] ?? 0) + 1;
     this.run.totalKills += 1;
     this.decals.push({
@@ -1516,6 +1673,8 @@ export class GameEngine {
     this.host.audio.playSfx(sfxName('hurt'), { volume: 0.72 });
     this.host.audio.playSfx(sfxName('hit_flesh'), { volume: 0.5 });
     this.renderer.shake(Math.min(12, 4 + dmg * 0.16), 0.28);
+    this.kickX += (this.rng() - 0.5) * 5;
+    this.kickY += 2.4;
     this.addEffect('blood', p.x, p.y, { radius: 22, ttl: 0.28 });
     if (opts.slow) p.speedBoostT = Math.min(p.speedBoostT, 0);
     this.run.stats.damageTaken += dmg;
@@ -1546,7 +1705,18 @@ export class GameEngine {
       this.player.reloading = false;
       this.player.reloadT = 0;
       this.player.hurtT = 0;
+      this.player.recoilT = 0;
+      this.player.meleeT = 0;
+      this.player.meleeLungeT = 0;
+      this.player.moveBlend = 0;
+      this.player.vx = 0;
+      this.player.vy = 0;
       this.hurtValue = 0;
+      this.hitStopT = 0;
+      this.slowMoT = 0;
+      this.kickX = 0;
+      this.kickY = 0;
+      this.ghosts = [];
       this.projectiles = [];
       for (const d of this.dinos) {
         if (d.dead) continue;
@@ -1574,6 +1744,11 @@ export class GameEngine {
     // Failure (hardcore or no syringes left)
     this.ended = true;
     this.running = false;
+    this.hitStopT = 0;
+    this.slowMoT = 0;
+    this.kickX = 0;
+    this.kickY = 0;
+    this.ghosts = [];
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.input.setEnabled(false);
     this.input.reset();
@@ -2001,6 +2176,7 @@ export class GameEngine {
       transient: !!opts.transient, eventId: opts.eventId, zapCd: 0, slowT: 0, roarT: 0, stepT: 0,
       alerted: false, introRoar: false, dropDone: false, fleeT: 0, idleT: this.rng() * 1.4,
       wanderX: x, wanderY: y, breakCd: 0, roarAnimT: 0, roarCd: 3 + this.rng() * 3,
+      turnVis: 0, lungeVis: 0, lungeDx: 0, lungeDy: 0, lungeDist: 0, flinch: 0,
     };
     this.dinos.push(d);
     return d;
@@ -2140,6 +2316,7 @@ export class GameEngine {
       d.slowT = Math.max(0, d.slowT - dt);
       d.breakCd = Math.max(0, d.breakCd - dt);
       d.stateT = Math.max(0, d.stateT - dt);
+      d.flinch = Math.max(0, d.flinch - dt * 5.5);
       if (d.dead) {
         d.corpseT += dt;
         d.anim = 'death';
@@ -2169,6 +2346,7 @@ export class GameEngine {
         d.anim = 'idle';
       }
       const def = DINOS[d.species];
+      const prevFacing = d.facing;
       const dd = dist(d.x, d.y, p.x, p.y);
       d.aggroT = Math.max(0, d.aggroT - dt * (d.state === 'chase' || d.state === 'attack' ? 1 : 2.2));
       // lure sources (decoys then flare zones)
@@ -2220,6 +2398,9 @@ export class GameEngine {
           if (d.species === 'trex') {
             this.host.audio.playSfx(sfxName('roar_trex'), { volume: 0.8 });
             this.renderer.shake(8, 0.5);
+            this.kickX += (this.rng() - 0.5) * 4;
+            this.kickY += 2;
+            this.addEffect('dust', d.x + Math.cos(d.facing) * 26, d.y + Math.sin(d.facing) * 26 + 10, { radius: 26, color: '#b3a68d', ttl: 0.65 });
             this.dangerValue = Math.max(this.dangerValue, 0.7);
           } else if (d.species === 'raptor') {
             this.host.audio.playSfx(sfxName('roar_raptor'), { volume: 0.55 });
@@ -2270,11 +2451,20 @@ export class GameEngine {
           else inAttackPos = dd < attackRange + PLAYER_RADIUS * 0.5 && this.hasPhysicalLOS(d.x, d.y, p.x, p.y, d);
           const facingTarget = !lure && dd < attackRange + 80;
           if (inAttackPos && d.attackCd <= 0) {
-            d.windupT = d.species === 'trex' ? 0.58 : d.species === 'dilophosaurus' ? 0.48 : 0.34;
+            // Slightly longer, readable telegraph (T-Rex 0.58→0.66, raptor 0.34→0.40); hit rules unchanged.
+            d.windupT = d.species === 'trex' ? 0.66 : d.species === 'raptor' ? 0.4 : d.species === 'dilophosaurus' ? 0.48 : 0.34;
             d.windupKind = d.species === 'dilophosaurus' ? 'spit' : 'melee';
             d.anim = 'attack';
             d.animT = 0;
             d.facing = Math.atan2(p.y - d.y, p.x - d.x);
+            // Presentation-only lunge vector (never moves the gameplay hitbox or position).
+            const ldx = p.x - d.x;
+            const ldy = p.y - d.y;
+            const ln = Math.hypot(ldx, ldy) || 1;
+            d.lungeDx = ldx / ln;
+            d.lungeDy = ldy / ln;
+            d.lungeDist = d.species === 'trex' ? 30 : d.species === 'triceratops' ? 24 : d.species === 'brachiosaurus' ? 16 : d.species === 'dilophosaurus' ? -8 : d.species === 'raptor' ? 18 : 10;
+            d.lungeVis = 0;
             d.attackCd = d.species === 'trex' ? 1.75 : def.attackInterval;
             if (d.species === 'trex') this.host.audio.playSfx(sfxName('roar_trex'), { volume: 0.62, rate: 1.12 });
             else if (d.species === 'raptor') this.host.audio.playSfx(sfxName('roar_raptor'), { volume: 0.45, rate: 1.12 });
@@ -2335,6 +2525,9 @@ export class GameEngine {
                 d.roarAnimT = 0.85;
                 this.host.audio.playSfx(sfxName('roar_trex'), { volume: 0.82, rate: enraged ? 1.04 : 0.96 });
                 this.renderer.shake(11, 0.55);
+                this.kickX += (this.rng() - 0.5) * 5;
+                this.kickY += 2.4;
+                this.addEffect('dust', d.x + Math.cos(d.facing) * 28, d.y + Math.sin(d.facing) * 28 + 10, { radius: 30, color: '#b3a68d', ttl: 0.7 });
                 this.dangerValue = 1;
               }
               if (d.roarAnimT > 0) {
@@ -2345,6 +2538,13 @@ export class GameEngine {
                 d.stepT = 0.56;
                 this.renderer.shake(clamp(5.5 - dd / 120, 1.2, 4.6), 0.16);
                 this.host.audio.playSfx(sfxName('step'), { volume: 0.52, rate: 0.52 });
+                this.addEffect('dust', d.x + Math.cos(d.facing) * 24, d.y + Math.sin(d.facing) * 24 + 9, {
+                  radius: clamp(26 - dd / 70, 12, 28), color: '#b6a98f', ttl: 0.62,
+                });
+                if (dd < 380) {
+                  this.kickX += (this.rng() - 0.5) * 2.2;
+                  this.kickY += 1.2;
+                }
               }
               d.stepT = Math.max(0, d.stepT - dt);
             }
@@ -2415,6 +2615,13 @@ export class GameEngine {
           this.breakNearbyCover(d);
         }
         if (!d.facing) d.facing = Math.atan2(dy, dx);
+        if (d.state === 'chase' && (d.species === 'raptor' || d.species === 'dilophosaurus')) {
+          d.stepT -= dt;
+          if (d.stepT <= 0) {
+            d.stepT = d.species === 'raptor' ? 0.2 : 0.28;
+            this.addEffect('dust', d.x - Math.cos(d.facing) * 10, d.y - Math.sin(d.facing) * 10 + 6, { radius: d.species === 'raptor' ? 8 : 9, color: '#b0a48c', ttl: 0.32 });
+          }
+        }
       }
       // electric fence hazard (live after power restored / lure breaker)
       if (this.flagsGet('powerOn')) {
@@ -2434,13 +2641,36 @@ export class GameEngine {
           }
         }
       }
+      // presentation-only lunge progress + turn-rate smoothing (facing is the only gameplay-facing value, and hit rules are unchanged)
+      if (d.windupKind === 'spit' && d.windupT > 0) {
+        d.lungeVis = Math.min(1, d.lungeVis + dt / 0.3);
+      } else if (d.windupT > 0) {
+        d.lungeVis = Math.min(1, d.lungeVis + dt / (d.species === 'trex' ? 0.44 : d.species === 'raptor' ? 0.28 : 0.3));
+      } else {
+        d.lungeVis = Math.max(0, d.lungeVis - dt * 6.5);
+      }
+      {
+        const desiredFacing = d.facing;
+        const baseRate = d.species === 'trex' ? 1.9 : d.species === 'triceratops' ? 2.4 : d.species === 'brachiosaurus' ? 1.2 : d.species === 'raptor' ? 5.6 : d.species === 'dilophosaurus' ? 4.6 : 5.2;
+        const rate = d.windupT > 0 || d.state === 'attack' ? baseRate * 4.2 : baseRate;
+        const df = angleDiff(desiredFacing, prevFacing);
+        if (Math.abs(df) > 0.0005) {
+          const turnStep = clamp(df, -rate * dt, rate * dt);
+          d.facing = prevFacing + turnStep;
+          const targetLean = clamp((turnStep / Math.max(0.001, dt)) * 0.04, -0.1, 0.1);
+          d.turnVis += (targetLean - d.turnVis) * Math.min(1, dt * 12);
+        } else {
+          d.turnVis += (0 - d.turnVis) * Math.min(1, dt * 9);
+        }
+      }
       // animation selection
       if (d.windupT > 0) d.anim = 'attack';
       else if (d.state === 'alert' && d.anim === 'roar') d.anim = 'roar';
       else if (d.fleeT > 0 && desiredAnim !== 'run') d.anim = 'limp';
       else if (desiredAnim !== 'idle') d.anim = desiredAnim;
       else if (d.anim === 'hurt' || d.anim === 'attack') {
-        if (d.animT > 0.45) d.anim = 'idle';
+        // Hold the attack pose through the lunge follow-through/recovery, then settle to idle.
+        if (d.animT > 0.45 && d.lungeVis < 0.22) d.anim = 'idle';
       } else if (d.roarAnimT > 0) d.anim = 'roar';
       else d.anim = 'idle';
       if (d.anim !== 'attack' && d.anim !== 'hurt' && d.anim !== 'roar') d.animT += 0;
@@ -4129,13 +4359,77 @@ export class GameEngine {
     else activeWeaponId = (w.active === 'primary1' ? w.primary1 : w.primary2)?.id ?? 'pistol';
     const actors: RenderActor[] = [];
     const moving = p.moving && !p.dodging;
-    const pAnim: AnimName = p.dodging ? 'dodge' : moving ? 'run' : 'idle';
+    const meleeOn = p.meleeT > 0;
+    const firingNow = this.input.isFiring();
+    const pFacing = p.aimActive || firingNow ? p.aim : p.facing;
+    const pAnim: AnimName = p.dodging ? 'dodge' : meleeOn ? 'melee' : moving ? 'run' : 'idle';
+    // ---- player presentation-only motion (input stays instant; these are visual offsets only) ----
+    let pVisX = p.x;
+    let pVisY = p.y;
+    let pLean = 0;
+    let pBob = 0;
+    let pSquash = 1;
+    {
+      const targetBlend = moving || p.dodging ? 1 : 0;
+      const blend = clamp(p.moveBlend, 0, 1);
+      pSquash += clamp(targetBlend - blend, -1, 1) * 0.065;
+      if (moving) {
+        const nx = clamp(p.vx / Math.max(1, PLAYER_SPRINT_SPEED), -1, 1);
+        pLean += -nx * (p.sprinting ? 0.12 : 0.08);
+        pBob += Math.abs(Math.sin(this.time * (p.sprinting ? 13.4 : 8.4))) * (p.sprinting ? 3.4 : 2.3);
+      }
+      if (p.dodging) {
+        const de = clamp01(p.dodgeT / Math.max(0.001, p.dodgeMaxT));
+        pLean += -clamp(p.dodgeDx, -1, 1) * (0.1 + 0.08 * de);
+        pSquash *= 1 + 0.035 * de;
+      }
+      const aimingNow = p.aimActive || firingNow || p.reloading;
+      if (aimingNow && !p.dodging && !meleeOn) {
+        pLean += clamp(Math.sin(p.aim), -1, 1) * 0.04;
+        if (!moving) {
+          pBob += Math.sin(this.time * 1.9 + 0.4) * 1.15;
+          pLean += Math.sin(this.time * 1.45) * 0.014;
+        }
+      }
+      if (p.recoilT > 0) {
+        const k = clamp01(p.recoilT / 0.13);
+        pVisX -= Math.cos(p.aim) * p.recoilKick * 0.9 * k;
+        pVisY -= Math.sin(p.aim) * p.recoilKick * 0.9 * k;
+        pLean += Math.cos(p.aim) * 0.055 * k;
+      }
+      if (p.meleeLungeT > 0) {
+        const t = 1 - clamp01(p.meleeLungeT / 0.16);
+        const l = Math.sin(t * Math.PI) * 13;
+        pVisX += p.meleeDx * l;
+        pVisY += p.meleeDy * l;
+        pLean += -Math.cos(p.aim) * 0.11 * Math.sin(t * Math.PI);
+      }
+      if (p.hurtT > 0) {
+        const ht = clamp01(p.hurtT / 0.6);
+        pLean += Math.sin(this.time * 46) * 0.045 * ht;
+        pVisX -= Math.cos(p.facing) * 4 * ht;
+        pVisY -= Math.sin(p.facing) * 4 * ht;
+      }
+      if (!moving && !p.dodging && !meleeOn) {
+        pBob += Math.sin(this.time * 1.7) * 0.7;
+      }
+    }
     actors.push({
-      id: 'player', kind: 'hero', charId: this.character, x: p.x, y: p.y,
-      facing: p.aimActive || this.input.isFiring() ? p.aim : p.facing,
-      anim: pAnim, animT: this.time, aiming: p.aimActive || this.input.isFiring() || p.reloading,
+      id: 'player', kind: 'hero', charId: this.character, x: pVisX, y: pVisY,
+      facing: pFacing,
+      anim: pAnim, animT: p.dodging ? Math.max(0, p.dodgeMaxT - p.dodgeT) : meleeOn ? Math.max(0, 0.24 - p.meleeT) : this.time,
+      aiming: !p.dodging && !meleeOn && p.hp > 0 && (p.aimActive || firingNow || p.reloading),
       weaponId: activeWeaponId, alpha: p.hidden ? 0.62 : 1, dead: p.hp <= 0,
+      lean: pLean, bob: pBob, squash: Math.max(0.86, Math.min(1.14, pSquash)),
     });
+    // Dodge afterimages (render-only actors, never read by gameplay).
+    for (const g of this.ghosts) {
+      const k = clamp01(g.ttl / Math.max(0.001, g.max));
+      actors.push({
+        id: g.id, kind: 'hero', charId: this.character, x: g.x, y: g.y - 0.5, facing: g.facing,
+        anim: 'dodge', animT: 0.08, alpha: 0.38 * k, weaponId: activeWeaponId, noShadow: true, ghost: true,
+      });
+    }
     for (const npc of this.map.npcs) {
       const it = this.interactables.find((i) => i.id === `npc:${npc.id}`);
       if (!it || !it.active) continue;
@@ -4148,10 +4442,47 @@ export class GameEngine {
     for (const d of this.dinos) {
       if (!d.active && !d.dead) continue;
       if (d.dead && d.corpseT > 60) continue;
+      let dVisX = d.x;
+      let dVisY = d.y;
+      let dLean = 0;
+      let dBob = 0;
+      let dSquash = 1;
+      if (d.dead) {
+        const fall = clamp01(d.corpseT / 0.28);
+        dSquash = 1 - 0.06 * fall;
+      } else if (d.state === 'sedated') {
+        dLean = Math.sin(this.time * 1.3 + d.x * 0.01) * 0.012;
+        dBob += Math.sin(this.time * 1.2 + d.x * 0.01) * (d.species === 'trex' ? 2.0 : 0.8);
+      } else if (d.state === 'stunned') {
+        dLean = Math.sin(this.time * 32) * 0.035;
+      } else {
+        dLean = d.turnVis;
+        if (d.anim === 'run' || d.anim === 'walk') {
+          const freq = d.species === 'trex' ? 3.1 : d.species === 'raptor' ? 9.4 : d.species === 'dilophosaurus' ? 7.8 : d.species === 'triceratops' ? 5.6 : 4.6;
+          const amp = d.species === 'trex' ? 5.2 : d.species === 'raptor' ? 2.4 : d.species === 'triceratops' ? 3.2 : d.species === 'brachiosaurus' ? 2.0 : 2.2;
+          dBob += Math.abs(Math.sin(this.time * freq + d.x * 0.012)) * amp;
+        } else if (d.anim === 'idle') {
+          dBob += Math.sin(this.time * 1.8 + d.x * 0.02) * (d.species === 'trex' ? 1.6 : 0.8);
+        }
+        if (d.lungeVis > 0.001) {
+          dVisX += d.lungeDx * d.lungeDist * d.lungeVis;
+          dVisY += d.lungeDy * d.lungeDist * d.lungeVis;
+          const amt = d.lungeDist >= 0 ? d.lungeVis : -d.lungeVis;
+          dLean += -Math.cos(d.facing) * 0.075 * amt;
+        }
+        if (d.windupT > 0) dSquash -= 0.05;
+        if (d.flinch > 0.01) {
+          const f = d.flinch * (d.species === 'trex' ? 5 : 9);
+          dVisX -= Math.cos(d.facing) * f;
+          dVisY -= Math.sin(d.facing) * f;
+          dLean += Math.cos(d.facing) * 0.07 * d.flinch;
+        }
+      }
       actors.push({
-        id: d.id, kind: 'dino', species: d.species, x: d.x, y: d.y, facing: d.facing,
+        id: d.id, kind: 'dino', species: d.species, x: dVisX, y: dVisY, facing: d.facing,
         anim: d.dead ? 'death' : (d.anim === 'death' ? 'death' : d.anim), animT: d.dead ? d.corpseT : d.animT,
         dead: d.dead, sedated: !d.dead && d.sedatedUntil > this.time, hitFlash: d.hitFlash,
+        lean: dLean, bob: dBob, squash: Math.max(0.86, Math.min(1.14, dSquash)),
       });
     }
     const pickups: RenderPickup[] = this.pickups.map((pk) => ({
@@ -4255,7 +4586,7 @@ export class GameEngine {
       interior: !!this.map.atmosphere?.interior, visibility: 285 * (Eco.nightVisionRadiusMul(this.run) || 1),
       flashlightOn: this.flashOn && p.battery > 0 && this.darkness > 0.18,
       flashlightRange: 600, flash: this.flash, hurt: clamp01(this.hurtValue), danger: clamp01(this.dangerValue),
-      zoom, powerOut: this.powerOutT > 0, camX, camY,
+      zoom, powerOut: this.powerOutT > 0, camX, camY, camKickX: this.kickX, camKickY: this.kickY,
     };
     return {
       map: this.map, dt, time: this.time, env,
@@ -4319,13 +4650,28 @@ export class GameEngine {
         weapon: activeId, activeSlot: w.active, reloading: this.player.reloading,
         hidden: this.player.hidden, flashlightOn: this.flashOn, battery: Math.round(this.player.battery),
         invuln: this.player.invulnT > 0,
+        vx: Math.round(this.player.vx), vy: Math.round(this.player.vy),
+        moveBlend: Math.round(this.player.moveBlend * 100) / 100,
+        recoilT: Math.round(this.player.recoilT * 1000) / 1000,
+        meleeT: Math.round(this.player.meleeT * 1000) / 1000,
+      },
+      motion: {
+        hitStopT: Math.round(this.hitStopT * 1000) / 1000,
+        slowMoT: Math.round(this.slowMoT * 1000) / 1000,
+        kickX: Math.round(this.kickX * 10) / 10,
+        kickY: Math.round(this.kickY * 10) / 10,
+        ghosts: this.ghosts.length,
       },
       ground: { x: Math.round(this.player.x), y: Math.round(this.player.y) },
       dinos: this.dinos.filter((d) => d.active || d.dead).map((d) => ({
         id: d.id, species: d.species, x: Math.round(d.x), y: Math.round(d.y), hp: Math.round(d.hp), maxHp: d.maxHp,
         facing: Math.round(d.facing * 100) / 100,
         state: d.state, dead: d.dead, behavior: d.behavior, aggro: Math.round(d.aggroT * 10) / 10,
-        sedated: d.sedatedUntil > this.time,
+        sedated: d.sedatedUntil > this.time, anim: d.anim,
+        windupT: Math.round(d.windupT * 1000) / 1000, attackCd: Math.round(d.attackCd * 1000) / 1000,
+        turnVis: Math.round(d.turnVis * 1000) / 1000,
+        lungeVis: Math.round(d.lungeVis * 1000) / 1000,
+        flinch: Math.round(d.flinch * 1000) / 1000,
       })),
       archives: [...this.run.archives], logs: [...this.run.logs], nodes: [...this.run.nodes],
       sideQuests: Object.fromEntries(Object.entries(this.run.sideQuests).map(([k, v]) => [k, { status: v.status, step: v.step }])),

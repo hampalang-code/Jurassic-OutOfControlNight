@@ -28,7 +28,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 工作目录 | `/Users/adon/Documents/hampalang-code/恐龙乱斗` |
+| 工作目录 | 仓库根目录（运行命令时 `pwd`） |
 | 系统 | macOS（darwin arm64），Chromium 自动化由 ego-browser 提供 |
 | 浏览器自动化 | **ego-browser v2.3.1**（`ego-browser nodejs < script`），仅此一种；**不使用 Playwright，不另起浏览器** |
 | 浏览器内核 | Chromium 158（UA: `Chrome/158.0.0.0`），headless 由 ego-lite 管理 |

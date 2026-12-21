@@ -40,6 +40,11 @@ export interface RenderActor {
   sedated?: boolean;
   /** Hide shadow (e.g. hidden player). */
   noShadow?: boolean;
+  /** Presentation-only motion offsets (never affect gameplay or hit tests). */
+  lean?: number;
+  bob?: number;
+  squash?: number;
+  ghost?: boolean;
 }
 
 export interface RenderPickup {
@@ -83,7 +88,7 @@ export interface RenderDecal {
 
 export interface RenderEffect {
   id?: string;
-  kind: 'tracer' | 'muzzle' | 'blood' | 'explosion' | 'ring' | 'spark' | 'smoke' | 'shock';
+  kind: 'tracer' | 'muzzle' | 'blood' | 'explosion' | 'ring' | 'spark' | 'smoke' | 'shock' | 'dust' | 'shell';
   x: number;
   y: number;
   x2?: number;
@@ -116,6 +121,9 @@ export interface RenderEnv {
   camY?: number;
   /** Camera view height (world units). */
   zoom?: number;
+  /** Directional recoil kick in Three camera space (world units). */
+  camKickX?: number;
+  camKickY?: number;
 }
 
 export interface RenderScene {
@@ -646,15 +654,28 @@ export class V2Renderer {
       const alpha = a.alpha ?? 1;
       set.opacity = alpha;
       set.color.setHex(0xffffff);
-      e.w = w;
-      e.h = h;
+      // Presentation-only squash/stretch (anchored at the feet), lean and bob.
+      const sy = Math.max(0.78, Math.min(1.22, a.squash ?? 1));
+      const sx = 1 + (1 - sy) * 0.62;
+      const wEff = w * sx;
+      const hEff = h * sy;
+      e.w = wEff;
+      e.h = hEff;
       e.ax = fa.ax;
       e.ay = fa.ay;
       e.flip = flip;
-      e.mesh.scale.set(w * (flip ? -1 : 1), h, 1);
-      const offsetX = (flip ? -(fa.ax - 0.5) : fa.ax - 0.5) * w;
-      const cy = -(a.y - (fa.ay - 0.5) * h);
-      e.mesh.position.set(a.x - offsetX, cy, 0);
+      e.mesh.scale.set(wEff * (flip ? -1 : 1), hEff, 1);
+      const offsetX = (flip ? -(fa.ax - 0.5) : fa.ax - 0.5) * wEff;
+      const relX = -offsetX;
+      const relYUp = (fa.ay - 0.5) * hEff;
+      const lean = a.lean ?? 0;
+      const cl = Math.cos(lean);
+      const sl = Math.sin(lean);
+      const rx = cl * relX - sl * relYUp;
+      const ry = sl * relX + cl * relYUp;
+      const bob = a.bob ?? 0;
+      e.mesh.position.set(a.x + rx, -a.y + bob + ry, 0);
+      e.mesh.rotation.z = lean;
       const order = 110 + Math.round(a.y);
       e.mesh.renderOrder = order;
       const sh = entry.shadow;
@@ -663,11 +684,14 @@ export class V2Renderer {
       sh.scale.set(sw, sh2, 1);
       sh.position.set(a.x, -a.y + 2, 0);
       sh.renderOrder = order - 1;
-      sh.visible = !a.noShadow && alpha > 0.2;
+      sh.visible = !a.noShadow && !a.ghost && alpha > 0.2;
       (sh.material as THREE.MeshBasicMaterial).opacity = 0.62 * alpha;
       // Hit flash: additive red/white overlay could be a separate glow; use color tint.
       if (a.hitFlash && a.hitFlash > 0) {
         set.color.setHex(0xffd9c2);
+      }
+      if (a.ghost) {
+        set.color.setHex(0xcfeade);
       }
     }
     for (const [id, e] of this.actors) {
@@ -967,6 +991,22 @@ export class V2Renderer {
         mat.map = this.glowTex;
         mat.color.set(fx.color ?? '#ffb15a');
         mat.opacity = (1 - t) * 0.95;
+      } else if (fx.kind === 'dust') {
+        const r = (fx.radius ?? 14) * (0.55 + t * 1.25);
+        m.scale.set(r * 2, r * 1.5, 1);
+        m.position.set(fx.x, -(fx.y - t * 7), 0);
+        mat.map = this.softTex;
+        mat.blending = THREE.NormalBlending;
+        mat.color.set(fx.color ?? '#b9ac92');
+        mat.opacity = (1 - t) * 0.42;
+      } else if (fx.kind === 'shell') {
+        const r = fx.radius ?? 4;
+        m.scale.set(r * 2, r * 2, 1);
+        m.position.set(fx.x + t * 18, -(fx.y - t * 10 + t * t * 16), 0);
+        mat.map = this.softTex;
+        mat.blending = THREE.NormalBlending;
+        mat.color.set(fx.color ?? '#e6b45a');
+        mat.opacity = (1 - t) * 0.85;
       } else if (fx.kind === 'ring' || fx.kind === 'shock') {
         const r = (fx.radius ?? 80) * (0.3 + t);
         m.scale.set(r * 2, r * 2, 1);
@@ -1026,8 +1066,10 @@ export class V2Renderer {
       sy = (Math.random() * 2 - 1) * amp;
       if (this.shakeT <= 0) this.shakeAmp = 0;
     }
-    this.camera.position.set(this.cameraX + sx, -this.cameraY + sy, 60);
-    this.camera.lookAt(this.cameraX + sx, -this.cameraY + sy, 0);
+    const kickX = scene.env.camKickX ?? 0;
+    const kickY = scene.env.camKickY ?? 0;
+    this.camera.position.set(this.cameraX + sx + kickX, -this.cameraY + sy + kickY, 60);
+    this.camera.lookAt(this.cameraX + sx + kickX, -this.cameraY + sy + kickY, 0);
     // Standard camera up (+y) with world y negated; lookAt at negative y; camera should not roll.
     this.camera.up.set(0, 1, 0);
 
@@ -1035,7 +1077,7 @@ export class V2Renderer {
     const aspect = this.viewW / this.viewH;
     const halfW = (this.viewHeight * aspect) / 2 + VIEW_MARGIN;
     const halfH = this.viewHeight / 2 + VIEW_MARGIN;
-    this.darkUniforms.uCam.value.set(this.cameraX, this.cameraY);
+    this.darkUniforms.uCam.value.set(this.cameraX + kickX, this.cameraY - kickY);
     this.darkUniforms.uHalf.value.set(halfW, halfH);
     this.darkUniforms.uPlayer.value.set(scene.player.x, scene.player.y);
     this.darkUniforms.uAim.value.set(Math.cos(scene.player.aim), Math.sin(scene.player.aim));
@@ -1044,7 +1086,7 @@ export class V2Renderer {
     this.darkUniforms.uFlashOn.value = scene.env.flashlightOn ? 1 : 0;
     this.darkUniforms.uFlashRange.value = scene.env.flashlightRange ?? 580;
     this.darkUniforms.uFlashDir.value.set(Math.cos(scene.player.aim), Math.sin(scene.player.aim));
-    this.overlayMesh.position.set(this.cameraX, -this.cameraY, 40);
+    this.overlayMesh.position.set(this.cameraX + kickX, -(this.cameraY - kickY), 40);
     this.overlayMesh.scale.set(halfW * 2, halfH * 2, 1);
     this.overlayMesh.visible = scene.env.darkness > 0.015;
 

@@ -3,7 +3,7 @@
  *
  * Usage inside an ego-browser script:
  *   const { pathToFileURL } = await import("node:url");
- *   const qa = await import(pathToFileURL("/Users/adon/.../tests/e2e/lib/qa.mjs").href);
+ *   const qa = await import(pathToFileURL("<repo>/tests/e2e/lib/qa.mjs").href);
  *   const task = await qa.openSpace();
  *   const page = task.page("p1");
  *
@@ -14,7 +14,7 @@
  *  - This file is plain ESM, imported dynamically by ego-browser's Node runtime.
  */
 
-export const ROOT = "/Users/adon/Documents/hampalang-code/恐龙乱斗";
+export const ROOT = process.cwd();
 export const BASE = "http://127.0.0.1:5174";
 export const PREVIEW_BASE = "http://127.0.0.1:4173";
 export const ARTIFACTS = `${ROOT}/artifacts/qa`;

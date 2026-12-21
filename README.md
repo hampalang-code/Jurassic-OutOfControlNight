@@ -6,6 +6,8 @@
 >
 > **4 名可玩角色 · 3 章 · 6 种恐龙（含可击杀霸王龙）· 3 张半开放大地图 · 8 结局 · 9 支线 · 4 NPC · 252 条全量配音**
 
+> **仓库状态（2026-12-21）**：`main` = **已验收 v2.0** + **动作打磨首轮**（代码动效层，试玩版、未打 tag；4174 = `index-B7fFKg0k.js`）。**`tag v2.0`** = 已验收 v2.0（`index-CknsNvWg.js`，4173）；`tag v1.1-classic` = v1.1 经典版。动作第二轮（补帧 / UI 转场 / 音效）与 `v2.0.1` 待试玩反馈，详见 **[docs/v2/MOTION.md](docs/v2/MOTION.md)**。
+
 ![标题画面](docs/screenshots/v2-01-title.png)
 
 > **16+ 写实生存惊悚提示**：本作包含枪击、爆炸、恐龙受伤与死亡演出、血迹/尸体与角色死亡（生存难度消耗应急针复活；硬核难度倒下即结束）。不含肢解、虐杀与折磨特写；孩子（蒂姆、莱克斯）与同伴不会死亡。
@@ -33,13 +35,26 @@
 
 ## 1. 立即开始
 
-当前交付包含 v2.0 构建产物 `dist/` 与运行中的预览服务（绑定 `0.0.0.0:4173`，支持局域网）：
+### 从 GitHub 获取并本地运行
+
+```bash
+git clone https://github.com/hampalang-code/Jurassic-OutOfControlNight.git
+cd Jurassic-OutOfControlNight
+./scripts/pnpm install
+./scripts/pnpm build && ./scripts/pnpm preview   # → http://127.0.0.1:4173/（v2.0）
+# 可选：动作首轮试玩（dist-v2 → 4174）
+./scripts/pnpm build:v2 && ./scripts/pnpm preview:v2
+```
+
+> 需要 Node.js 22 + pnpm（`./scripts/pnpm` 会优先使用 mise Node 22，也可直接用 `pnpm`）。`dist/`、`dist-v2/`、`artifacts/`、`node_modules/` 不入库（见 `.gitignore`）。
+
+构建机上的运行中预览（**仅在构建机同一 Wi-Fi 可用**；DHCP 变更后请替换 IP）：
 
 | 入口 | 地址 | 说明 |
 |---|---|---|
-| 本机 | <http://127.0.0.1:4173/> | v2.0 正式构建 |
-| 局域网 | **<http://192.168.31.5:4173/>** | 同一 Wi-Fi / 内网直接打开（手机横屏请加 `?touch=1`） |
-| M2 预览（备用） | <http://192.168.31.5:4174/> | `dist-v2` 预览服务（与 4173 同源代码） |
+| 本机 v2.0 | <http://127.0.0.1:4173/> | **已验收 v2.0**（tag `v2.0`，`index-CknsNvWg.js`） |
+| 局域网 v2.0 | **<http://192.168.31.5:4173/>** | 手机横屏加 `?touch=1` |
+| 动作首轮试玩 | <http://192.168.31.5:4174/> | `dist-v2`（`index-B7fFKg0k.js`）：v2.0 + 首轮代码动效层，**试玩版** |
 
 - 手机/平板：使用横屏（推荐 844×390 及以上）；访问 `http://192.168.31.5:4173/?touch=1` 可强制显示触控控件。
 - 重置本地存档：访问 `?reset=1`（清除角色存档与图鉴/结局进度；或浏览器开发者工具清 `localStorage` 的 `jp_v2_*`）。
@@ -48,17 +63,16 @@
 - 安全提示：预览服务无鉴权，仅用于可信内网演示，请勿在公共 Wi-Fi 长期开放。若 DHCP 改了 IP，用 `ipconfig getifaddr en0` 查看后替换上表 IP。
 
 ```bash
-cd /Users/adon/Documents/hampalang-code/恐龙乱斗
 ./scripts/pnpm build       # tsc + vite build → dist/（v2.0）
 ./scripts/pnpm preview     # 0.0.0.0:4173
 ./scripts/pnpm dev         # 开发服（默认 5173，HMR）
-./scripts/pnpm test        # 398 个单测/模拟（见 §10）
+./scripts/pnpm test        # 406 个单测/模拟（v2.0 的 399 + 动作首轮 7；见 §9.1）
 ./scripts/pnpm typecheck   # tsc --noEmit
-# 可选：M2 预览
+# 动作首轮试玩预览
 ./scripts/pnpm build:v2 && ./scripts/pnpm preview:v2   # dist-v2 → 0.0.0.0:4174
 ```
 
-> 注：仓库使用 `./scripts/pnpm`（mise 管理的 Node 22）。若直接 `pnpm`/`npm` 在别的 Node 版本下构建失败（Rollup 原生绑定），请改用 `./scripts/pnpm`。
+> 注：仓库使用 `./scripts/pnpm`（mise Node 22 + pnpm 的便携包装；无 mise 时回退到 PATH 上的 `pnpm`/`corepack`）。若直接 `pnpm`/`npm` 在别的 Node 版本下构建失败（Rollup 原生绑定），请改用 Node 22。
 
 ---
 
@@ -236,7 +250,9 @@ cd /Users/adon/Documents/hampalang-code/恐龙乱斗
 
 ## 9. 验收与测试
 
-### 9.1 自动化单测/模拟（`./scripts/pnpm test` → 8 文件 / 399 tests 全绿）
+### 9.1 自动化单测/模拟（`./scripts/pnpm test` → 9 文件 / 406 tests 全绿）
+
+> v2.0 验收时为 8 文件 / 399 tests；动作首轮新增 `tests/v2/motion.sim.test.ts` 7 项（见 [docs/v2/MOTION.md](docs/v2/MOTION.md)）。
 
 | 套件 | 数量 | 覆盖 |
 |---|---|---|
@@ -247,9 +263,12 @@ cd /Users/adon/Documents/hampalang-code/恐龙乱斗
 | `tests/v2/maps.check.test.ts` | 3 | 独立复核：必选交互/武器弹药材料覆盖/可达性/电围栏/barrel |
 | `tests/v2/engine.sim.test.ts` | 24 | 无头驱动真实引擎：三章主线、支线 9 条、基地、事件、电围栏、爆炸桶、T-Rex 追猎/绕围栏/击杀、死亡/硬核、结局档位 |
 | `src/audio/core.test.ts` + `src/v2/audio/mood.test.ts` | 19 + 4 | 12 mood/56 SFX/策略/穷尽/映射 |
-| **合计** | **399** | `typecheck` 0 error |
+| `tests/v2/motion.sim.test.ts`（动作首轮） | 7 | 闪避 ease-out/残影、开火后坐+镜头踢+烟雾/弹壳、弱点命中停顿、T-Rex 击杀慢动作、恐龙转向限速、前摇 0.40s+纯视觉前突、时长常量 |
+| **合计** | **406** | `typecheck` 0 error（v2.0 的 399 + 动作 7） |
 
 ### 9.2 浏览器 E2E 与独立 QA（verifier）
+
+> 以下为 **v2.0 验收（tag `v2.0`，`182860f`）** 的独立 QA 结果。动作首轮（当前 `main` 比 v2.0 多出的代码动效层）**尚未重跑全量 E2E**；已做 406 单测/模拟 + 桌面/触控实机冒烟（见 [docs/v2/MOTION.md](docs/v2/MOTION.md)）。第二轮合入 4173 前做定向回归。
 
 最终验收源：**4173**（`index-CknsNvWg.js` + `index-DJOkSRBD.css`，16:01 定格；`dist/` 与 `dist-v2/` 同 hash；4174 同源；LAN `http://192.168.31.5:4173/` 200）。完整证据、失败项口径与未验证项见 **[`docs/qa/V2_REPORT.md`](docs/qa/V2_REPORT.md)**；本处为摘要。
 
@@ -262,7 +281,7 @@ cd /Users/adon/Documents/hampalang-code/恐龙乱斗
 | `flow-keyboard.mjs` | **55/57** | **真实键鼠 Grant 完整三章**：Ch1 档案/节点/3 支线/2 NPC/T-Rex 追猎+真实鼠标击杀/安全屋升级制作 → Ch2 → Ch3 乱斗 → 登船 `grant:dawn`；9/9 档案、9/9 支线、4/4 NPC、3/3 节点；再玩/换角色/幸存者结局；2 项为 QA 旧断言（结局标题旧文案、replay 后槽位检查顺序），已修正，详见报告 |
 | `flow-touch.mjs` | **32/32** | **真实触控 Sattler 完整三章**：左摇杆/右摇杆自动开火/开火键/换弹/切枪/闪避/技能/医疗/手电/触控暂停+恢复+关闭 X/安全屋 base-close/档案/节点/支线 → 登船 `sattler:dawn`（9/9 档案、3/3 节点、3/9 支线、3/4 NPC）；结局自动朗读/停止/重播/回标题停声 |
 | `voice.mjs` | **49/49** | 252 条 manifest 全量校验（分组/12 声部/文件/MP3/总字节 19,654,992B/总时长 3,275,832ms/无外链/关键 key）；实播抽检 prologue、chapter、radio 自动切句、NPC、event、node、archive 朗读/停止、4 结局、duck 恢复、开关、`audioDebug` 健康；**实测暴露并修复 2 个真实语音 bug**（V2-11）：节点对话被 HUD 无线电抢声（`updateRadio` 未检查 `modalBusy`）、事件语音被排到 intro 之后；在终构建 `CknsNvWg` 重跑 49/49（首跑 42/49 的其余 5 项为 QA 采样时序/停声口径，已按语义校正） |
-| 单测/模拟 | **399/399** | 见 §9.1；`tsc --noEmit` 0 error |
+| 单测/模拟 | **399/399**（v2.0 验收时）｜当前 `main` **406/406**（+7 动作） | 见 §9.1；`tsc --noEmit` 0 error |
 
 **QA 发现并推动修复的缺陷（交付前全部修复/复验；详见 `V2_REPORT.md` §4）**：
 
@@ -283,14 +302,17 @@ cd /Users/adon/Documents/hampalang-code/恐龙乱斗
 
 ### 9.3 构建/预览验证
 
-- `./scripts/pnpm typecheck` → 0 error；`./scripts/pnpm build` → `dist/`；`./scripts/pnpm build:v2` → `dist-v2/`；`pnpm test` → 399/399。
+- `./scripts/pnpm typecheck` → 0 error；`./scripts/pnpm build` → `dist/`；`./scripts/pnpm build:v2` → `dist-v2/`；`./scripts/pnpm test` → 406/406（当前 `main`；v2.0 验收时 399/399）。
 - 生产构建：JS ≈ 2.13MB（gzip ≈ 607KB）+ CSS ≈ 123KB + 252 条语音（19.65MB）+ `public/` 其余资源；`dist/` 约 33MB；首屏加载 1.3–3s（本机）；加载画面逐阶段提示。
-- QA 预览：`4174`（M2 预览）与 `4173`（最终 LAN）同 hash；`preview-smoke` 39/39（终构建 `CknsNvWg`）；LAN `192.168.31.5:4173` 200（含语音 200）。
-- 构建后未再修改 `src/**`；`dist` 与 `dist-v2` 均晚于全部源码/UI 修改（`index-CknsNvWg.js`）。
+- **v2.0 验收版**：`dist/` = `index-CknsNvWg.js`，4173；QA 全量套件 + `preview-smoke` 39/39（`CknsNvWg`）；tag `v2.0`。
+- **动作首轮试玩**：`dist-v2/` = `index-B7fFKg0k.js`，4174；与 v2.0 的差异仅 `src/v2/game/{engine,renderer}.ts` 的代码动效层 + 新增动作测试；`dist/` 与 4173 未重建，仍为 v2.0。
+- 当前 `main` 源码比 `dist/` 新（含动作首轮，未打 tag）；`tag v2.0` 的构建仍是已验收版本。
 
 ---
 
 ## 10. 已知限制与如实说明
+
+- **动作打磨进行中**：首轮只是代码动效层（倾斜/起伏/尘土/后坐力/镜头/前突/命中停顿/慢动作），美术帧尚未补（英雄近战/闪避等仍为 2 帧、多数恐龙 4 帧跑步、瞄准仍为每武器 1 张静态帧）；首轮未经全量 QA/真机复核，第二轮（约 50 帧补帧 + UI 转场 + 2–3 音效 + 调参）待试玩反馈后做；详见 [docs/v2/MOTION.md](docs/v2/MOTION.md)。
 
 1. **“写实”的边界**：v2.0 是**全原创程序化 Canvas 2D 的电影感写实插画 + 2.5D 场景**，不是照片级/3D 渲染；恐龙为侧视 2D 精灵（6 种 × 22 帧），人物为 2D 精灵/插画肖像；T-Rex 以巨大比例、镜头拉远、灯光、雨、雷、震屏与音效营造压迫感。相比 v1.1 剪纸风是显著写实化，但与 3A 写实仍有差距。
 2. **配音时长**：252 条、19.65MB 在 220–280 条/15–20MB 硬范围；实测总时长 **54 分 36 秒**，超出早期 35–45 分钟软估算约 21%（主要来自 9 档案/8 结局/12 节点长文本与全量 NPC/事件台词）；单次主线仍约 30–45 分钟。我们选择保留完整文案质量并在 `docs/v2/VOICE.md` 如实披露。

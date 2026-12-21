@@ -7,8 +7,8 @@
  * 证据：artifacts/qa/ui-components/**、artifacts/qa/logs/ui-components.json
  */
 const { pathToFileURL } = await import("node:url");
-const qa = await import(pathToFileURL("/Users/adon/Documents/hampalang-code/恐龙乱斗/tests/e2e/lib/qa.mjs").href);
-const game = await import(pathToFileURL("/Users/adon/Documents/hampalang-code/恐龙乱斗/tests/e2e/lib/game.mjs").href);
+const qa = await import(pathToFileURL(`${process.cwd()}/tests/e2e/lib/qa.mjs`).href);
+const game = await import(pathToFileURL(`${process.cwd()}/tests/e2e/lib/game.mjs`).href);
 
 const HARNESS = "/tests/e2e/fixtures/ui-harness.html";
 const task = await qa.openSpace();

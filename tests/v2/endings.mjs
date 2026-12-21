@@ -9,8 +9,8 @@
  * 运行：ego-browser nodejs < tests/v2/endings.mjs
  */
 const { pathToFileURL } = await import("node:url");
-const qa = await import(pathToFileURL("/Users/adon/Documents/hampalang-code/恐龙乱斗/tests/v2/lib/qa.mjs").href);
-const play = await import(pathToFileURL("/Users/adon/Documents/hampalang-code/恐龙乱斗/tests/v2/lib/play.mjs").href);
+const qa = await import(pathToFileURL(`${process.cwd()}/tests/v2/lib/qa.mjs`).href);
+const play = await import(pathToFileURL(`${process.cwd()}/tests/v2/lib/play.mjs`).href);
 
 const task = await qa.openSpace();
 const page = task.page("p1");

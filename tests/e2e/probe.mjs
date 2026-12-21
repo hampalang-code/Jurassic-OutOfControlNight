@@ -9,7 +9,7 @@
  *  - screenshots, hit-testing, CDP console/network capture
  */
 const { pathToFileURL } = await import("node:url");
-const qa = await import(pathToFileURL("/Users/adon/Documents/hampalang-code/恐龙乱斗/tests/e2e/lib/qa.mjs").href);
+const qa = await import(pathToFileURL(`${process.cwd()}/tests/e2e/lib/qa.mjs`).href);
 
 const task = await qa.openSpace();
 const page = task.page("p1");

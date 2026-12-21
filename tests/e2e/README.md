@@ -15,7 +15,7 @@
 ## 运行方式
 
 ```bash
-cd /Users/adon/Documents/hampalang-code/恐龙乱斗
+cd Jurassic-OutOfControlNight
 
 # 工具链探针（20 项能力自检，不依赖游戏实现）
 ego-browser nodejs < tests/e2e/probe.mjs
